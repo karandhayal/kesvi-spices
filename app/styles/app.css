@@ -1,0 +1,242 @@
+@import 'tailwindcss';
+
+/* ---------------------------------------------------------------------------
+   Parosa design tokens — "Pagdi ke Rang"
+   White walls, indigo ink, and each product on a flat field of its pack colour.
+   Tailwind's default palette is removed on purpose: only these colours compile.
+--------------------------------------------------------------------------- */
+
+@font-face {
+  font-family: 'Anek Latin';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  font-stretch: 75% 125%;
+  src: url('/fonts/anek-latin.woff2') format('woff2-variations');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+20B9, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Anek Latin';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  font-stretch: 75% 125%;
+  src: url('/fonts/anek-latin-ext.woff2') format('woff2-variations');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Anek Devanagari';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url('/fonts/anek-devanagari.woff2') format('woff2-variations');
+  unicode-range: U+0900-097F, U+1CD0-1CF9, U+200C-200D, U+20A8, U+20B9, U+25CC, U+A830-A839, U+A8E0-A8FF;
+}
+
+@theme {
+  --color-*: initial;
+  --color-neel: #1d2b4f;
+  --color-neel-soft: #2a3b66;
+  --color-chuna: #ffffff;
+  --color-dhundh: #eef1f6;
+  --color-rule: #dfe4ec;
+  --color-slate: #5b6478;
+  --color-haldi: #f2b705;
+  --color-mirch: #c4231c;
+  --color-aasmani: #3fa4de;
+  --color-dhania: #2f7d4f;
+  --color-sarson: #e08a00;
+  --color-focus: #1257d6;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-black: #000;
+  --color-white: #fff;
+
+  --font-sans: 'Anek Latin', 'Anek Devanagari', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-deva: 'Anek Devanagari', 'Anek Latin', sans-serif;
+
+  --radius-*: initial;
+  --radius-none: 0;
+  --radius-control: 6px;
+  --radius-full: 9999px;
+
+  --shadow-*: initial;
+  --shadow-float: 0 8px 24px rgba(29, 43, 79, 0.14);
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in: cubic-bezier(0.5, 0, 0.75, 0);
+
+  --container-page: 1200px;
+}
+
+:root {
+  --header-h: 56px;
+  --dur-1: 120ms;
+  --dur-2: 200ms;
+  --dur-3: 320ms;
+  --dur-4: 480ms;
+  color-scheme: light;
+}
+@media (min-width: 768px) {
+  :root { --header-h: 64px; }
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    @apply bg-chuna text-neel font-sans;
+    font-size: 1rem;
+    line-height: 1.55;
+    font-variation-settings: 'wdth' 100;
+  }
+  @media (min-width: 1024px) {
+    body { font-size: 1.0625rem; }
+  }
+  :lang(hi), .deva {
+    font-family: var(--font-deva);
+    line-height: 1.5;
+  }
+  h1, h2, h3, h4 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  ::selection { background: var(--color-haldi); color: var(--color-neel); }
+  :focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+  a { text-underline-offset: 0.18em; text-decoration-thickness: 1px; }
+  img { max-width: 100%; height: auto; }
+  [hidden] { display: none !important; }
+}
+
+/* Type roles. Hierarchy comes from width and weight of one family. */
+@layer components {
+  .t-display { font-size: clamp(3rem, 2rem + 5vw, 6rem); line-height: 0.95; font-weight: 750; font-variation-settings: 'wdth' 80; letter-spacing: -0.01em; }
+  .t-h1 { font-size: clamp(2.25rem, 1.7rem + 2.4vw, 3.75rem); line-height: 1.05; font-weight: 700; font-variation-settings: 'wdth' 85; letter-spacing: -0.005em; }
+  .t-h2 { font-size: clamp(1.5rem, 1.25rem + 1.1vw, 2.25rem); line-height: 1.1; font-weight: 700; font-variation-settings: 'wdth' 90; }
+  .t-h3 { font-size: clamp(1.125rem, 1.07rem + 0.25vw, 1.3125rem); line-height: 1.25; font-weight: 600; }
+  .t-meta { font-size: 0.875rem; line-height: 1.4; font-weight: 500; }
+  .t-price { font-weight: 700; font-variation-settings: 'wdth' 85; font-variant-numeric: tabular-nums; }
+  .tnum { font-variant-numeric: tabular-nums; }
+
+  .page { width: 100%; max-width: var(--container-page); margin-inline: auto; padding-inline: 16px; }
+  @media (min-width: 640px) { .page { padding-inline: 24px; } }
+  @media (min-width: 1024px) { .page { padding-inline: 32px; } }
+  .measure { max-width: 68ch; }
+
+  /* The one motif: leheriya (diagonal tie-dye stripe of the pagdi). */
+  .leheriya {
+    height: 8px;
+    background: repeating-linear-gradient(
+      -45deg,
+      var(--color-haldi) 0 10px,
+      var(--color-mirch) 10px 20px,
+      var(--color-aasmani) 20px 30px,
+      var(--color-dhania) 30px 40px
+    );
+  }
+
+  /* Colour fields: products sit on flat pack colour. */
+  .field-haldi { background: var(--color-haldi); }
+  .field-mirch { background: var(--color-mirch); }
+  .field-aasmani { background: var(--color-aasmani); }
+  .field-dhania { background: var(--color-dhania); }
+  .field-sarson { background: var(--color-sarson); }
+  .field-haze { background: var(--color-dhundh); }
+
+  /* Skeletons: exact final size, a single sheen that only runs while loading. */
+  .skeleton {
+    background: linear-gradient(110deg, var(--color-dhundh) 30%, #f6f8fb 45%, var(--color-dhundh) 60%) 0 0 / 300% 100%;
+    animation: sheen 1.4s linear infinite;
+  }
+  @keyframes sheen { to { background-position: -150% 0; } }
+
+  /* Form controls */
+  .input {
+    width: 100%;
+    min-height: 48px;
+    padding: 10px 14px;
+    border: 1px solid var(--color-rule);
+    border-radius: var(--radius-control);
+    background: var(--color-chuna);
+    color: var(--color-neel);
+    font: inherit;
+    transition: border-color var(--dur-1) var(--ease-out);
+  }
+  .input:hover { border-color: #c5ccd8; }
+  .input:focus { outline: none; border-color: var(--color-focus); box-shadow: 0 0 0 3px rgba(18, 87, 214, 0.18); }
+  .input[aria-invalid='true'] { border-color: var(--color-mirch); }
+  .label { display: block; margin-bottom: 6px; font-size: 0.875rem; font-weight: 600; }
+  .hint { margin-top: 6px; font-size: 0.8125rem; color: var(--color-slate); }
+  .field-error { margin-top: 6px; font-size: 0.8125rem; font-weight: 500; color: var(--color-mirch); }
+
+  .prose-legal { max-width: 68ch; }
+  .prose-legal h2 { font-size: 1.25rem; font-weight: 700; margin: 2.25rem 0 0.5rem; line-height: 1.25; }
+  .prose-legal h3 { font-size: 1.0625rem; font-weight: 600; margin: 1.5rem 0 0.25rem; }
+  .prose-legal p, .prose-legal li { margin: 0.6rem 0; color: #2b3858; }
+  .prose-legal ul { list-style: disc; padding-left: 1.25rem; }
+  .prose-legal a { color: var(--color-focus); text-decoration: underline; }
+}
+
+/* Rails: horizontal shelves on small screens, no visible scrollbar. */
+@layer components {
+  .rail { display: grid; grid-auto-flow: column; grid-auto-columns: 42vw; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: 16px; padding-inline: 16px; margin-inline: -16px; scrollbar-width: none; }
+  .rail::-webkit-scrollbar { display: none; }
+  .rail > * { scroll-snap-align: start; }
+  @media (min-width: 640px) { .rail { grid-auto-columns: 29vw; gap: 16px; padding-inline: 24px; margin-inline: -24px; scroll-padding-inline: 24px; } }
+  @media (min-width: 1024px) { .rail { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; overflow: visible; padding: 0; margin: 0; } }
+
+  .snap-x-gallery { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+  .snap-x-gallery::-webkit-scrollbar { display: none; }
+  .snap-x-gallery > * { flex: 0 0 100%; scroll-snap-align: center; }
+
+  /* A ruled "back of pack" table. */
+  .pack-table { width: 100%; border-top: 2px solid var(--color-neel); border-collapse: collapse; }
+  .pack-table th, .pack-table td { padding: 12px 0; border-bottom: 1px solid var(--color-rule); vertical-align: top; text-align: left; }
+  .pack-table th { width: 38%; padding-right: 16px; font-weight: 500; color: var(--color-slate); font-size: 0.9375rem; }
+  .pack-table td { font-weight: 500; }
+
+  .link { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
+  .link:hover { text-decoration-thickness: 2px; }
+
+  .deva-display { font-family: var(--font-deva); font-weight: 700; line-height: 1.12; letter-spacing: 0; }
+}
+
+/* Shelf arrival: the one orchestrated entrance (home hero, first visit per session).
+   The headline is static; fields wipe up, then packs settle. The flag on <html>
+   is set by an inline script before paint, so repeat visits render at rest. */
+@media (prefers-reduced-motion: no-preference) {
+  .shelf-field { animation: field-wipe var(--dur-3) var(--ease-out) both; animation-delay: calc(var(--i, 0) * 60ms); }
+  .shelf-pack { animation: pack-settle var(--dur-4) cubic-bezier(0.34, 1.32, 0.64, 1) both; animation-delay: calc(170ms + var(--i, 0) * 80ms); }
+  html[data-shelf='seen'] .shelf-field, html[data-shelf='seen'] .shelf-pack { animation: none; }
+}
+@keyframes field-wipe { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes pack-settle { from { transform: translateY(40px) rotate(2deg); } to { transform: none; } }
+
+/* Inspect zoom on the PDP: origin follows the pointer through CSS variables. */
+.zoom-img { transform-origin: var(--zx, 50%) var(--zy, 50%); transition: transform var(--dur-2) var(--ease-out); }
+.is-zoomed .zoom-img { transform: scale(2); }
+.is-zoomed { cursor: zoom-out; }
+
+/* Tile lift (pointer devices only). */
+@media (hover: hover) and (pointer: fine) {
+  .tile:hover .tile-pack, .tile:focus-within .tile-pack { transform: translateY(-6px) rotate(-1.5deg); }
+  .tile:hover .tile-shadow, .tile:focus-within .tile-shadow { transform: scaleX(0.85); opacity: 0.6; }
+}
+.tile-pack, .tile-shadow { transition: transform var(--dur-2) var(--ease-out), opacity var(--dur-2) var(--ease-out); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 160ms; }
+::view-transition-group(*) { animation-duration: var(--dur-3); animation-timing-function: var(--ease-out); }

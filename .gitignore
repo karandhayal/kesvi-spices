@@ -1,0 +1,14 @@
+node_modules/
+build/
+.react-router/
+storage/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+coverage/
+
+# Local leftovers (safe to delete)
+_old_client_delete_me/
+Claude outputs/
