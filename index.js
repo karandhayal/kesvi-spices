@@ -28,6 +28,7 @@ const allowedOrigins = [
   "https://parosa.co.in",
   "https://www.parosa.co.in",
   "https://darkseagreen-lemur-822131.hostingersite.com",
+  "https://mediumblue-scorpion-764159.hostingersite.com",
   "http://localhost:3000",
   "http://localhost:5173"
 ];
