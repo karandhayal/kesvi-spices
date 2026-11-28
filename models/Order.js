@@ -1,11 +1,12 @@
 const { DataTypes } = require('sequelize');
+const { jsonGetter } = require('../utils/jsonField');
 const { sequelize } = require('../db');
 
 const Order = sequelize.define('Order', {
   id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
   userId: { type: DataTypes.STRING, allowNull: true },
-  orderItems: { type: DataTypes.JSON, allowNull: false, defaultValue: [] },
-  address: { type: DataTypes.JSON, allowNull: false },
+  orderItems: { type: DataTypes.JSON, allowNull: false, defaultValue: [], get: jsonGetter('orderItems', () => []) },
+  address: { type: DataTypes.JSON, allowNull: false, get: jsonGetter('address') },
   amount: { type: DataTypes.FLOAT, allowNull: false },
   itemsPrice: { type: DataTypes.FLOAT, allowNull: true },
   subtotal: { type: DataTypes.FLOAT, allowNull: true },
@@ -19,7 +20,7 @@ const Order = sequelize.define('Order', {
   paymentProvider: { type: DataTypes.STRING, allowNull: true },
   razorpayOrderId: { type: DataTypes.STRING, allowNull: true },
   razorpayPaymentId: { type: DataTypes.STRING, allowNull: true },
-  paymentResult: { type: DataTypes.JSON, allowNull: true },
+  paymentResult: { type: DataTypes.JSON, allowNull: true, get: jsonGetter('paymentResult') },
   paidAt: { type: DataTypes.DATE, allowNull: true },
   status: { type: DataTypes.STRING, defaultValue: 'Processing' },
   shippingStatus: { type: DataTypes.STRING, allowNull: true },
