@@ -5,6 +5,7 @@ import { CartProvider } from './components/cart.jsx';
 import { Header } from './components/Header.jsx';
 import { Footer } from './components/Footer.jsx';
 import { ToastProvider } from './components/toast.jsx';
+import { WishlistProvider } from './components/wishlist.jsx';
 
 export const links = () => [
   { rel: 'preload', href: '/fonts/anek-latin.woff2', as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' },
@@ -53,11 +54,13 @@ export function Layout({ children }) {
         <MotionConfig reducedMotion="user">
           <ToastProvider>
             <CartProvider>
-              {!bare && <Header user={data?.user} settings={data?.settings} />}
-              <main id="main" className="flex-1">
-                {children}
-              </main>
-              {!bare && <Footer settings={data?.settings} />}
+              <WishlistProvider user={data?.user}>
+                {!bare && <Header user={data?.user} settings={data?.settings} />}
+                <main id="main" className="flex-1">
+                  {children}
+                </main>
+                {!bare && <Footer settings={data?.settings} />}
+              </WishlistProvider>
             </CartProvider>
           </ToastProvider>
         </MotionConfig>

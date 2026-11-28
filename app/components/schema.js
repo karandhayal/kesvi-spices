@@ -67,8 +67,22 @@ export function breadcrumbLd(items, appUrl) {
 
 export const imageUrl = (image, appUrl) => (image?.path ? `${appUrl}${image.path}-1200.webp` : `${appUrl}/media/og-default.jpg`);
 
-export function productLd(p, appUrl) {
+export function productLd(p, appUrl, reviews = []) {
   const url = `${appUrl}/products/${p.slug}`;
+  // Ratings only from approved, verified-purchase reviews shown on this page.
+  const rated = p.rating?.count
+    ? {
+        aggregateRating: { '@type': 'AggregateRating', ratingValue: p.rating.average.toFixed(1), reviewCount: p.rating.count, bestRating: 5, worstRating: 1 },
+        review: reviews.slice(0, 5).map((r) => ({
+          '@type': 'Review',
+          reviewRating: { '@type': 'Rating', ratingValue: r.rating, bestRating: 5, worstRating: 1 },
+          author: { '@type': 'Person', name: r.name },
+          datePublished: String(r.createdAt).slice(0, 10),
+          ...(r.title ? { name: r.title } : {}),
+          ...(r.body ? { reviewBody: r.body } : {}),
+        })),
+      }
+    : {};
   return jsonLd({
     '@context': 'https://schema.org',
     '@type': 'Product',
@@ -90,5 +104,6 @@ export function productLd(p, appUrl) {
       url,
       seller: { '@id': `${appUrl}/#organization` },
     })),
+    ...rated,
   });
 }

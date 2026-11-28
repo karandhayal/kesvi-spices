@@ -57,6 +57,11 @@ export default function Dashboard() {
           <Link to="/admin/returns" className="inline-flex min-h-11 items-center gap-2 rounded-control bg-dhundh px-3 font-medium hover:bg-rule">
             <span className="tnum font-bold">{s.openReturns}</span> return {s.openReturns === 1 ? 'request' : 'requests'} to decide
           </Link>
+          {(s.pendingReviews || 0) > 0 && (
+            <Link to="/admin/reviews" className="inline-flex min-h-11 items-center gap-2 rounded-control bg-dhundh px-3 font-medium hover:bg-rule">
+              <span className="tnum font-bold">{s.pendingReviews}</span> {s.pendingReviews === 1 ? 'review' : 'reviews'} to approve
+            </Link>
+          )}
           <Link to="/admin/leads?status=new" className="inline-flex min-h-11 items-center gap-2 rounded-control bg-dhundh px-3 font-medium hover:bg-rule">
             <span className="tnum font-bold">{s.newLeads}</span> new {s.newLeads === 1 ? 'lead' : 'leads'}
           </Link>

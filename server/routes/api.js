@@ -9,13 +9,17 @@ import { validate } from '../middleware/validate.js';
 import { requireAuth, SESSION_COOKIE, CART_COOKIE, cookieOptions } from '../middleware/session.js';
 import { authLimiter, checkoutLimiter, couponLimiter, formLimiter } from '../middleware/rateLimits.js';
 import { badRequest, notFound, forbidden } from '../lib/errors.js';
-import { imageUpload, savePrivatePhoto, PRIVATE_DIR } from '../lib/uploads.js';
+import { imageUpload, savePrivatePhoto, saveReviewPhoto, deleteReviewPhotos, PRIVATE_DIR } from '../lib/uploads.js';
 import { whatsappAvailable } from '../lib/whatsapp.js';
 import {
   requestOtp, loginWithOtp, createSession, revokeSession, revokeAllSessions, verifyAdminTotp, verifyContact, checkOtp,
 } from '../services/auth.js';
-import { Address, Cart, Lead, Order, OrderItem, ReturnRequest, Store, User, sequelize } from '../models/index.js';
-import { listCategories, listProducts, getProductBySlug } from '../services/catalogue.js';
+import { Address, Cart, Lead, Order, OrderItem, Product, ReturnRequest, Store, User, sequelize } from '../models/index.js';
+import { listCategories, listProducts, getProductBySlug, suggest, productsBySlugs, SORTS } from '../services/catalogue.js';
+import { eligibility, createReview, productReviews } from '../services/reviews.js';
+import { listWishlist, wishlistProductIds, addToWishlist, removeFromWishlist } from '../services/wishlist.js';
+import { publicFaqs } from '../services/faqs.js';
+import { customerCode } from '../lib/customerCode.js';
 import * as cartSvc from '../services/cart.js';
 import { validateCoupon } from '../services/pricing.js';
 import * as orders from '../services/orders.js';
@@ -43,6 +47,7 @@ const ensureChannel = (channel) => {
 function serializeUser(u, session) {
   return {
     id: u.id,
+    customerCode: customerCode(u.id),
     name: u.name,
     email: u.email,
     emailVerified: Boolean(u.email_verified_at),
@@ -242,16 +247,95 @@ r.delete('/me/addresses/:id', requireAuth, validate({ params: z.object({ id: v.i
 r.get('/settings/public', wrap(async (_req, res) => res.json(await publicSettings())));
 r.get('/categories', wrap(async (_req, res) => res.json({ categories: await listCategories() })));
 
+const rupees = z.coerce.number().int().min(0).max(1_000_000);
 r.get(
   '/products',
-  validate({ query: z.object({ category: z.string().max(80).optional(), q: z.string().max(60).optional(), sort: z.enum(['featured', 'price-asc', 'price-desc', 'name']).optional() }) }),
-  wrap(async (req, res) => res.json({ products: await listProducts(req.validQuery) })),
+  validate({
+    query: z.object({
+      category: z.string().max(80).optional(),
+      q: z.string().max(60).optional(),
+      sort: z.enum(SORTS).optional(),
+      min: rupees.optional(),
+      max: rupees.optional(),
+      inStock: z.enum(['1', 'true']).optional(),
+    }),
+  }),
+  wrap(async (req, res) => {
+    const { min, max, inStock, ...rest } = req.validQuery;
+    res.json({ products: await listProducts({ ...rest, minPrice: min != null ? min * 100 : undefined, maxPrice: max != null ? max * 100 : undefined, inStock: Boolean(inStock) }) });
+  }),
 );
+
+r.get('/search/suggest', validate({ query: z.object({ q: z.string().max(60).default('') }) }), wrap(async (req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=60');
+  res.json(await suggest(req.validQuery.q));
+}));
+
+// Recently viewed: the browser keeps the slugs, the server returns current prices and stock.
+r.get('/products/by-slugs', validate({ query: z.object({ slugs: z.string().max(1000).default('') }) }), wrap(async (req, res) => {
+  const slugs = req.validQuery.slugs.split(',').map((s) => s.trim()).filter((s) => /^[a-z0-9-]{1,160}$/.test(s));
+  res.json({ products: await productsBySlugs(slugs) });
+}));
 
 r.get('/products/:slug', wrap(async (req, res) => {
   const product = await getProductBySlug(String(req.params.slug).slice(0, 160));
   if (!product) throw notFound('Product not found.');
   res.json({ product });
+}));
+
+const productIdFor = async (slug) => {
+  const p = await Product.findOne({ where: { slug: String(slug).slice(0, 160), is_active: true }, attributes: ['id'] });
+  if (!p) throw notFound('Product not found.');
+  return p.id;
+};
+
+r.get('/products/:slug/reviews', validate({ query: z.object({ page: z.coerce.number().int().min(1).max(500).default(1), photos: z.enum(['1']).optional() }) }), wrap(async (req, res) => {
+  const id = await productIdFor(req.params.slug);
+  res.json(await productReviews(id, { page: req.validQuery.page, withPhotos: Boolean(req.validQuery.photos) }));
+}));
+
+r.get('/products/:slug/review-eligibility', wrap(async (req, res) => {
+  res.json(await eligibility(req.user, await productIdFor(req.params.slug)));
+}));
+
+r.post('/products/:slug/reviews', formLimiter, requireAuth, imageUpload(3).array('photos', 3), wrap(async (req, res) => {
+  const body = z
+    .object({
+      rating: z.coerce.number().int().min(1, 'Choose a star rating').max(5),
+      title: z.string().trim().max(120).optional(),
+      body: z.string().trim().max(2000).optional(),
+    })
+    .strict()
+    .parse(req.body);
+  const productId = await productIdFor(req.params.slug);
+  const check = await eligibility(req.user, productId);
+  if (!check.canReview) throw badRequest(check.reason === 'reviewed' ? 'You have already reviewed this product.' : 'You can review a product once an order with it has been delivered.');
+  const photos = [];
+  try {
+    for (const f of req.files || []) photos.push(await saveReviewPhoto(f.buffer));
+    const review = await createReview(req.user, productId, body, photos);
+    await audit(req, 'review.create', { entityType: 'review', entityId: review.id, after: { productId, rating: body.rating } });
+    res.status(201).json({ id: review.id, status: review.status });
+  } catch (err) {
+    await deleteReviewPhotos(photos);
+    throw err;
+  }
+}));
+
+r.get('/products/:slug/faqs', wrap(async (req, res) => res.json({ faqs: await publicFaqs(await productIdFor(req.params.slug)) })));
+r.get('/faqs', wrap(async (_req, res) => res.json({ faqs: await publicFaqs(null) })));
+
+// ---- Wishlist ----------------------------------------------------------------------------------
+
+r.get('/me/wishlist', requireAuth, wrap(async (req, res) => res.json({ products: await listWishlist(req.user.id) })));
+r.get('/me/wishlist/ids', wrap(async (req, res) => res.json({ ids: req.user ? await wishlistProductIds(req.user.id) : [] })));
+r.post('/me/wishlist', requireAuth, validate({ body: z.object({ productId: v.id }).strict() }), wrap(async (req, res) => {
+  await addToWishlist(req.user.id, req.body.productId);
+  res.status(201).json({ ok: true });
+}));
+r.delete('/me/wishlist/:productId', requireAuth, validate({ params: z.object({ productId: v.id }) }), wrap(async (req, res) => {
+  await removeFromWishlist(req.user.id, req.params.productId);
+  res.json({ ok: true });
 }));
 
 r.get('/serviceability', validate({ query: z.object({ pincode: v.pincode }) }), wrap(async (req, res) => {

@@ -1,0 +1,17 @@
+import { tables, productColumns } from '../schema-v2.js';
+
+export async function up({ context: qi }) {
+  const opts = qi.sequelize.getDialect() === 'mysql' ? { charset: 'utf8mb4', collate: 'utf8mb4_unicode_ci', engine: 'InnoDB' } : {};
+  for (const t of tables) {
+    await qi.createTable(t.name, t.attributes, opts);
+    for (const [i, idx] of t.indexes.entries()) {
+      await qi.addIndex(t.name, idx.fields, { unique: Boolean(idx.unique), name: `${t.name}_${idx.fields.join('_')}_${i}` });
+    }
+  }
+  for (const [name, def] of Object.entries(productColumns)) await qi.addColumn('products', name, def);
+}
+
+export async function down({ context: qi }) {
+  for (const name of Object.keys(productColumns)) await qi.removeColumn('products', name);
+  for (const t of [...tables].reverse()) await qi.dropTable(t.name);
+}

@@ -20,6 +20,7 @@ export function loader({ context, request }) {
 const NAV = [
   { to: '/account', label: 'Profile', end: true },
   { to: '/account/orders', label: 'My orders' },
+  { to: '/account/wishlist', label: 'Wishlist' },
   { to: '/account/addresses', label: 'Addresses' },
 ];
 

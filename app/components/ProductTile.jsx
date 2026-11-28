@@ -4,6 +4,8 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Check, Plus } from 'lucide-react';
 import { useCart } from './cart.jsx';
 import { Price, ProductImage } from './ui.jsx';
+import { HeartButton } from './wishlist.jsx';
+import { RatingSummary } from './Stars.jsx';
 
 // The product sits on a flat field of its pack colour, with a soft contact shadow.
 export function ProductTile({ product, priority = false, sizes }) {
@@ -30,18 +32,23 @@ export function ProductTile({ product, priority = false, sizes }) {
           <div className="tile-pack absolute inset-0 flex items-end justify-center pb-[8%]">
             <ProductImage image={product.image} priority={priority} sizes={sizes || '(min-width: 1024px) 280px, (min-width: 640px) 33vw, 50vw'} className="h-[78%] w-auto object-contain" />
           </div>
+          {product.isBestseller && product.inStock && !(v?.discountPercent >= 10) && (
+            <span className="absolute left-2 top-2 rounded-control bg-neel px-1.5 py-0.5 text-[0.8125rem] font-semibold text-chuna sm:left-3 sm:top-3 sm:px-2 sm:py-1 sm:text-sm">Bestseller</span>
+          )}
           {!product.inStock && <span className="absolute left-2 top-2 rounded-control bg-chuna px-1.5 py-0.5 text-[0.8125rem] font-medium sm:left-3 sm:top-3 sm:px-2 sm:py-1 sm:text-sm">Out of stock</span>}
           {product.inStock && v?.discountPercent >= 10 && (
             <span className="absolute left-2 top-2 rounded-control bg-chuna px-1.5 py-0.5 text-[0.8125rem] font-medium text-mirch sm:left-3 sm:top-3 sm:px-2 sm:py-1 sm:text-sm">{v.discountPercent}% off</span>
           )}
         </div>
       </Link>
+      <HeartButton product={product} className="absolute right-1 top-1 bg-chuna/80 sm:right-2 sm:top-2" size={18} />
       <div className="mt-3 flex flex-1 flex-col">
         <h3 className="t-h3">
           <Link to={`/products/${product.slug}`} className="hover:underline" viewTransition>{product.name}</Link>
         </h3>
         {product.nameHi && <p lang="hi" className="text-[0.95rem] text-slate">{product.nameHi}</p>}
         <p className="t-meta mt-0.5 text-slate">{v?.label}{product.variants?.length > 1 ? ` · ${product.variants.length} sizes` : ''}</p>
+        {product.rating && <RatingSummary rating={product.rating} className="t-meta mt-1" />}
         <div className="mt-auto flex items-end justify-between gap-2 pt-2">
           {v && <Price pricePaise={v.pricePaise} mrpPaise={v.mrpPaise} />}
           <button

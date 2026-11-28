@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router';
 import { AnimatePresence, motion, useAnimationControls } from 'framer-motion';
-import { Menu, Search, ShoppingBag, User, X } from 'lucide-react';
+import { Heart, Menu, Search, ShoppingBag, User, X } from 'lucide-react';
 import { useCart } from './cart.jsx';
+import { SearchPanel } from './SearchPanel.jsx';
 
 const NAV = [
   { to: '/category/atta', label: 'Atta' },
@@ -23,10 +24,25 @@ export function Logo({ className = '' }) {
 export function Header({ user }) {
   const { count, setOpen, cartIconRef, bump } = useCart();
   const [menu, setMenu] = useState(false);
+  const [searching, setSearching] = useState(false);
   const location = useLocation();
   const controls = useAnimationControls();
 
-  useEffect(() => setMenu(false), [location.pathname]);
+  useEffect(() => {
+    setMenu(false);
+    setSearching(false);
+  }, [location.pathname]);
+  // "/" opens search from anywhere, as on most shops.
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
+        e.preventDefault();
+        setSearching(true);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   useEffect(() => {
     if (bump) controls.start({ scale: [1, 1.25, 1], transition: { type: 'spring', stiffness: 420, damping: 32 } });
   }, [bump, controls]);
@@ -50,9 +66,23 @@ export function Header({ user }) {
           </ul>
         </nav>
         <div className="ml-auto flex items-center">
-          <Link to="/products#search" className="grid h-11 w-11 place-items-center rounded-control hover:bg-dhundh" aria-label="Search products">
+          <a
+            href="/products#search"
+            onClick={(e) => {
+              e.preventDefault();
+              setSearching(true);
+            }}
+            className="grid h-11 w-11 place-items-center rounded-control hover:bg-dhundh"
+            aria-label="Search products"
+            aria-haspopup="dialog"
+          >
             <Search size={20} strokeWidth={1.75} />
-          </Link>
+          </a>
+          {user?.role === 'customer' && (
+            <Link to="/account/wishlist" className="hidden h-11 w-11 place-items-center rounded-control hover:bg-dhundh sm:grid" aria-label="Wishlist">
+              <Heart size={20} strokeWidth={1.75} />
+            </Link>
+          )}
           <Link to={user ? (user.role === 'customer' ? '/account' : '/admin') : '/login'} className="hidden h-11 items-center gap-2 rounded-control px-3 font-medium hover:bg-dhundh sm:flex" aria-label={user ? 'Your account' : 'Log in'}>
             <User size={20} strokeWidth={1.75} />
             <span className="hidden lg:inline">{user ? (user.name?.split(' ')[0] || 'Account') : 'Log in'}</span>
@@ -68,6 +98,7 @@ export function Header({ user }) {
         </div>
       </div>
       <div className="leheriya" aria-hidden />
+      <SearchPanel open={searching} onClose={() => setSearching(false)} />
       <AnimatePresence>
         {menu && (
           <div className="fixed inset-0 z-[70] md:hidden">
@@ -93,6 +124,7 @@ export function Header({ user }) {
                   <li key={n.to}><NavLink to={n.to} className="block rounded-control px-3 py-3 font-medium hover:bg-dhundh">{n.label}</NavLink></li>
                 ))}
                 <li><NavLink to="/stores" className="block rounded-control px-3 py-3 font-medium hover:bg-dhundh">Find a shop</NavLink></li>
+                <li><NavLink to="/faq" className="block rounded-control px-3 py-3 font-medium hover:bg-dhundh">Questions</NavLink></li>
                 <li><NavLink to="/contact" className="block rounded-control px-3 py-3 font-medium hover:bg-dhundh">Contact</NavLink></li>
               </ul>
               <div className="border-t border-dhundh p-4">
@@ -100,6 +132,7 @@ export function Header({ user }) {
                   {user ? 'Your account' : 'Log in or sign up'}
                 </NavLink>
                 {user && <NavLink to="/account/orders" className="mt-2 flex min-h-12 items-center justify-center rounded-control font-semibold hover:bg-dhundh">My orders</NavLink>}
+                {user && <NavLink to="/account/wishlist" className="mt-2 flex min-h-12 items-center justify-center rounded-control font-semibold hover:bg-dhundh">Wishlist</NavLink>}
               </div>
             </motion.nav>
           </div>

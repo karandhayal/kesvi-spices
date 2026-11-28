@@ -53,3 +53,24 @@ export async function saveProductImage(buffer) {
   const ratio = meta.height && meta.width ? meta.height / meta.width : 1;
   return { path: `/media/u/${id}`, width: 1200, height: Math.round(1200 * ratio) };
 }
+
+/** Customer review photo → public webp under /media/u/reviews/<random>.webp (shown once the review is approved). */
+export async function saveReviewPhoto(buffer) {
+  const dir = path.join(MEDIA_DIR, 'reviews');
+  await fs.mkdir(dir, { recursive: true });
+  const name = `${randomToken(12)}.webp`;
+  try {
+    await sharp(buffer).rotate().resize({ width: 1200, height: 1200, fit: 'inside', withoutEnlargement: true }).webp({ quality: 78 }).toFile(path.join(dir, name));
+  } catch {
+    throw badRequest('One of the photos could not be read. Please try a different photo.');
+  }
+  return `/media/u/reviews/${name}`;
+}
+
+/** Remove review photos written by saveReviewPhoto (on rejection). Missing files are ignored. */
+export async function deleteReviewPhotos(paths = []) {
+  for (const p of paths) {
+    const m = /^\/media\/u\/reviews\/([A-Za-z0-9_-]+\.webp)$/.exec(String(p));
+    if (m) await fs.rm(path.join(MEDIA_DIR, 'reviews', m[1]), { force: true });
+  }
+}

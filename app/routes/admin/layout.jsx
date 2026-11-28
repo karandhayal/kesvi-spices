@@ -18,14 +18,16 @@ const NAV = (s, owner) => [
       { to: '/admin/orders?queue=to_pack', label: 'To pack', count: s?.queues?.confirmed, sub: true },
       { to: '/admin/orders?queue=to_ship', label: 'To ship', count: s?.queues?.packed, sub: true },
       { to: '/admin/returns', label: 'Returns', count: s?.openReturns },
+      owner && { to: '/admin/reviews', label: 'Reviews', count: s?.pendingReviews },
       { to: '/admin/leads', label: 'Leads', count: s?.newLeads },
-    ],
+    ].filter(Boolean),
   },
   {
     label: 'Catalogue',
     items: [
       { to: '/admin/products', label: 'Products' },
       { to: '/admin/inventory', label: 'Stock' },
+      { to: '/admin/faqs', label: 'Questions (FAQ)' },
       owner && { to: '/admin/coupons', label: 'Coupons' },
     ].filter(Boolean),
   },

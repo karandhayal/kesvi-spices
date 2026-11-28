@@ -22,7 +22,10 @@ import { adjust } from '../services/inventory.js';
 import { renderInvoicePdf, issueInvoice } from '../services/invoices.js';
 import { decideReturn, RETURN_REASONS } from '../services/returns.js';
 import { notifyOrder } from '../services/notifications.js';
-import { available } from '../services/catalogue.js';
+import { available, resetPopularityCache } from '../services/catalogue.js';
+import { adminListReviews, decideReview, pendingReviewCount, REVIEW_STATUSES } from '../services/reviews.js';
+import { adminFaqs, createFaq, updateFaq, deleteFaq } from '../services/faqs.js';
+import { customerCode, parseCustomerCode } from '../lib/customerCode.js';
 
 const r = Router();
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -48,6 +51,7 @@ r.get('/summary', wrap(async (_req, res) => {
     ReturnRequest.count({ where: { status: 'requested' } }),
     Lead.count({ where: { status: 'new' } }),
   ]);
+  const pendingReviews = await pendingReviewCount();
   const settings = await getSettings();
   const deliveryIssues = await Order.count({ where: { status: { [Op.in]: ['shipped', 'out_for_delivery'] } }, include: [{ model: Shipment, as: 'shipments', where: { status: 'undelivered' }, required: true }], distinct: true });
   res.json({
@@ -59,6 +63,7 @@ r.get('/summary', wrap(async (_req, res) => {
     lowStock: lowStock.map((vr) => ({ id: vr.id, sku: vr.sku, label: vr.label, product: vr.product?.name, available: available(vr) })),
     openReturns,
     newLeads,
+    pendingReviews,
     integrations: {
       razorpay: config.razorpay.enabled,
       razorpayWebhook: Boolean(config.razorpay.webhookSecret),
@@ -559,19 +564,63 @@ r.put('/coupons/:id', owner, validate({ params: z.object({ id: v.id }), body: co
   res.json({ ok: true });
 }));
 
+// ---- Reviews (owner approves; nothing is public until approved) ----------------------------------
+
+r.get('/reviews', owner, validate({ query: z.object({ status: z.enum(REVIEW_STATUSES).default('pending'), page: z.coerce.number().int().min(1).default(1) }) }), wrap(async (req, res) => {
+  res.json(await adminListReviews(req.validQuery));
+}));
+
+r.post('/reviews/:id/decide', owner, validate({ params: z.object({ id: v.id }), body: z.object({ decision: z.enum(['approve', 'reject']), note: z.string().trim().max(300).optional() }).strict() }), wrap(async (req, res) => {
+  const { review, before } = await decideReview(req.params.id, req.body, req.user.id);
+  await audit(req, `review.${req.body.decision}`, { entityType: 'review', entityId: review.id, before: { status: before }, after: { status: review.status, note: req.body.note } });
+  resetPopularityCache();
+  res.json({ ok: true, status: review.status });
+}));
+
+// ---- FAQs: per product, or site-wide (productId null) ----------------------------------------------
+
+const faqSchema = z.object({
+  productId: v.id.nullable().optional(),
+  question: z.string().trim().min(5).max(300),
+  answer: z.string().trim().min(2).max(4000),
+  sortOrder: z.coerce.number().int().min(0).max(1000).default(0),
+  isActive: z.boolean().default(true),
+}).strict();
+
+r.get('/faqs', validate({ query: z.object({ productId: v.id.optional() }) }), wrap(async (req, res) => res.json({ faqs: await adminFaqs(req.validQuery.productId ?? null) })));
+r.post('/faqs', owner, validate({ body: faqSchema }), wrap(async (req, res) => {
+  const faq = await createFaq(req.body);
+  await audit(req, 'faq.create', { entityType: 'faq', entityId: faq.id, after: faq });
+  res.status(201).json({ faq });
+}));
+r.put('/faqs/:id', owner, validate({ params: z.object({ id: v.id }), body: faqSchema.omit({ productId: true }).partial() }), wrap(async (req, res) => {
+  const { before, after } = await updateFaq(req.params.id, req.body);
+  await audit(req, 'faq.update', { entityType: 'faq', entityId: req.params.id, before, after });
+  res.json({ faq: after });
+}));
+r.delete('/faqs/:id', owner, validate({ params: z.object({ id: v.id }) }), wrap(async (req, res) => {
+  const before = await deleteFaq(req.params.id);
+  await audit(req, 'faq.delete', { entityType: 'faq', entityId: req.params.id, before });
+  res.json({ ok: true });
+}));
+
 // ---- Customers -----------------------------------------------------------------------------------
 
 r.get('/customers', owner, validate({ query: z.object({ q: z.string().trim().max(80).optional(), page: z.coerce.number().int().min(1).default(1) }) }), wrap(async (req, res) => {
   const { q, page } = req.validQuery;
   const where = { role: 'customer', deleted_at: null };
-  if (q) where[Op.or] = [{ name: { [Op.like]: `%${q}%` } }, { email: { [Op.like]: `%${q}%` } }, { phone: { [Op.like]: `%${q}%` } }];
+  if (q) {
+    const like = { [Op.like]: `%${q.replace(/[%_\\]/g, (m) => `\\${m}`)}%` };
+    const byCode = parseCustomerCode(q);
+    where[Op.or] = [{ name: like }, { email: like }, { phone: like }, ...(byCode ? [{ id: byCode }] : [])];
+  }
   const { rows, count } = await User.findAndCountAll({ where, order: [['created_at', 'DESC']], limit: 30, offset: (page - 1) * 30 });
   const ids = rows.map((u) => u.id);
   const stats = ids.length
     ? await Order.findAll({ attributes: ['user_id', [fn('COUNT', col('id')), 'n'], [fn('SUM', col('grand_total_paise')), 'total']], where: { user_id: ids, status: { [Op.notIn]: ['pending_payment', 'payment_failed', 'cancelled'] } }, group: ['user_id'], raw: true })
     : [];
   const byUser = new Map(stats.map((s) => [s.user_id, s]));
-  res.json({ total: count, page, customers: rows.map((u) => ({ id: u.id, name: u.name, email: u.email, phone: u.phone, status: u.status, codBlocked: u.cod_blocked, rtoCount: u.rto_count, createdAt: u.created_at, orders: Number(byUser.get(u.id)?.n || 0), spentPaise: Number(byUser.get(u.id)?.total || 0) })) });
+  res.json({ total: count, page, customers: rows.map((u) => ({ id: u.id, customerCode: customerCode(u.id), name: u.name, email: u.email, phone: u.phone, status: u.status, codBlocked: u.cod_blocked, rtoCount: u.rto_count, createdAt: u.created_at, orders: Number(byUser.get(u.id)?.n || 0), spentPaise: Number(byUser.get(u.id)?.total || 0) })) });
 }));
 
 r.get('/customers/:id', owner, validate({ params: z.object({ id: v.id }) }), wrap(async (req, res) => {
@@ -582,7 +631,7 @@ r.get('/customers/:id', owner, validate({ params: z.object({ id: v.id }) }), wra
     Order.findAll({ where: { user_id: u.id }, order: [['created_at', 'DESC']], limit: 50 }),
   ]);
   res.json({
-    customer: { id: u.id, name: u.name, email: u.email, phone: u.phone, emailVerified: Boolean(u.email_verified_at), phoneVerified: Boolean(u.phone_verified_at), status: u.status, codBlocked: u.cod_blocked, rtoCount: u.rto_count, createdAt: u.created_at, lastLoginAt: u.last_login_at },
+    customer: { id: u.id, customerCode: customerCode(u.id), name: u.name, email: u.email, phone: u.phone, emailVerified: Boolean(u.email_verified_at), phoneVerified: Boolean(u.phone_verified_at), status: u.status, codBlocked: u.cod_blocked, rtoCount: u.rto_count, createdAt: u.created_at, lastLoginAt: u.last_login_at },
     addresses: addresses.map((a) => ({ id: a.id, text: `${a.full_name}, ${a.line1}, ${a.city} ${a.pincode}`, isDefault: a.is_default })),
     orders: userOrders.map((o) => ({ orderNumber: o.order_number, status: o.status, statusLabel: STATUS_LABELS[o.status], grandTotalPaise: o.grand_total_paise, paymentMethod: o.payment_method, createdAt: o.created_at })),
   });

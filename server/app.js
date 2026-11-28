@@ -16,6 +16,8 @@ import { MEDIA_DIR } from './lib/uploads.js';
 import * as catalogue from './services/catalogue.js';
 import { publicSettings } from './services/settings.js';
 import { listStores } from './services/stores.js';
+import * as reviews from './services/reviews.js';
+import * as faqs from './services/faqs.js';
 import { sequelize } from './models/index.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -101,7 +103,7 @@ export async function createApp({ build, viteDevServer, ssr = true } = {}) {
 
   app.get('/sitemap.xml', async (_req, res, next) => {
     try {
-      const { categories, products } = await catalogue.sitemapEntries();
+      const [{ categories, products }, siteFaqs] = await Promise.all([catalogue.sitemapEntries(), faqs.publicFaqs(null)]);
       const iso = (d) => new Date(d).toISOString().slice(0, 10);
       const urls = [
         { loc: '/', priority: null },
@@ -109,6 +111,7 @@ export async function createApp({ build, viteDevServer, ssr = true } = {}) {
         ...categories.map((c) => ({ loc: `/category/${c.slug}`, lastmod: iso(c.updatedAt) })),
         ...products.map((p) => ({ loc: `/products/${p.slug}`, lastmod: iso(p.updatedAt) })),
         { loc: '/about' }, { loc: '/atta' }, { loc: '/organic-atta' }, { loc: '/stores' }, { loc: '/distributors' },
+        ...(siteFaqs.length ? [{ loc: '/faq' }] : []),
         { loc: '/contact' }, { loc: '/shipping' }, { loc: '/refunds' }, { loc: '/privacy' }, { loc: '/terms' },
       ];
       const body = urls
@@ -148,7 +151,7 @@ export async function createApp({ build, viteDevServer, ssr = true } = {}) {
         nonce: res.locals.cspNonce,
         appUrl: config.appUrl,
         razorpayKeyId: config.razorpay.keyId,
-        services: { catalogue, publicSettings, stores: { listStores } },
+        services: { catalogue, publicSettings, stores: { listStores }, reviews, faqs },
       }),
     }),
   );

@@ -37,7 +37,15 @@ export default function Profile() {
   return (
     <div>
       <h1 className="t-h1">Profile</h1>
-      <p className="mt-2 text-slate">Customer since {date(me.createdAt)}</p>
+      <p className="mt-2 text-slate">
+        Customer since {date(me.createdAt)}
+        {me.customerCode && (
+          <>
+            {' · '}Customer ID <span className="tnum font-semibold text-neel">{me.customerCode}</span>
+          </>
+        )}
+      </p>
+      {me.customerCode && <p className="t-meta mt-1 text-slate">Quote your customer ID when you call or message us.</p>}
 
       <dl className="mt-8 border-t border-rule">
         <Row label="Name" editing={editing === 'name'} onEdit={() => setEditing('name')} action={me.name ? 'Edit' : 'Add name'} value={me.name || <span className="text-slate">Not added</span>}>

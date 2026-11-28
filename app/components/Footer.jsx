@@ -29,6 +29,7 @@ export function Footer({ settings }) {
             <li><Link className="hover:underline" to="/account/orders">Track an order</Link></li>
             <li><Link className="hover:underline" to="/shipping">Shipping</Link></li>
             <li><Link className="hover:underline" to="/refunds">Cancellations and refunds</Link></li>
+            <li><Link className="hover:underline" to="/faq">Questions and answers</Link></li>
             <li><Link className="hover:underline" to="/contact">Contact us</Link></li>
           </ul>
         </nav>

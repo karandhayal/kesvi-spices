@@ -10,16 +10,27 @@ import { Button, ProductImage, VegMark } from '../components/ui.jsx';
 import { CATEGORY_COPY, sentence, shelfLife } from '../components/shop-copy.js';
 import { breadcrumbLd, imageUrl, productLd, rootFromMatches } from '../components/schema.js';
 import { dur, ease } from '../components/motion.js';
+import { HeartButton } from '../components/wishlist.jsx';
+import { RatingSummary } from '../components/Stars.jsx';
+import { ReviewsSection } from '../components/Reviews.jsx';
+import { FaqList } from '../components/FaqList.jsx';
+import { RecentlyViewed, recordView } from '../components/RecentlyViewed.jsx';
 import { api } from '../lib/api.js';
 import { deliveryRange, rupees } from '../lib/format.js';
 import { seo } from '../lib/seo.js';
 
 export async function loader({ context, params }) {
-  const { catalogue } = context.services;
+  const { catalogue, reviews, faqs } = context.services;
   const product = await catalogue.getProductBySlug(params.slug);
   if (!product) throw data(null, { status: 404 });
-  const related = await catalogue.relatedProducts(product, 4);
-  return { product, related };
+  // Reviews and questions are in the first HTML, so search engines and slow phones get them too.
+  const [related, reviewPage, eligibility, productFaqs] = await Promise.all([
+    catalogue.relatedProducts(product, 4),
+    reviews.productReviews(product.id, { pageSize: 6 }),
+    reviews.eligibility(context.user, product.id),
+    faqs.publicFaqs(product.id),
+  ]);
+  return { product, related, reviews: reviewPage, eligibility, faqs: productFaqs };
 }
 
 const crumbs = (p) => [
@@ -45,18 +56,18 @@ export function meta({ data: d, matches }) {
     }),
     p.defaultVariant && { property: 'product:price:amount', content: (p.defaultVariant.pricePaise / 100).toFixed(2) },
     p.defaultVariant && { property: 'product:price:currency', content: 'INR' },
-    productLd(p, appUrl),
+    productLd(p, appUrl, d.reviews?.reviews),
     breadcrumbLd(crumbs(p), appUrl),
   ].filter(Boolean);
 }
 
 export default function ProductPage() {
-  const { product: p, related } = useLoaderData();
+  const { product: p, related, reviews, eligibility, faqs } = useLoaderData();
   // A new product (via a related tile) starts fresh: same component, new key.
-  return <Pdp key={p.slug} p={p} related={related} />;
+  return <Pdp key={p.slug} p={p} related={related} reviews={reviews} eligibility={eligibility} faqs={faqs} />;
 }
 
-function Pdp({ p, related }) {
+function Pdp({ p, related, reviews, eligibility, faqs }) {
   const { settings } = useRouteLoaderData('root');
   const { add, setOpen } = useCart();
   const navigate = useNavigate();
@@ -71,6 +82,8 @@ function Pdp({ p, related }) {
   const index = p.variants.indexOf(v);
   const packScale = p.variants.length > 1 ? 0.88 + (0.12 * index) / (p.variants.length - 1) : 1;
   const copy = CATEGORY_COPY[p.category?.slug] || {};
+
+  useEffect(() => recordView(p.slug), [p.slug]);
 
   useEffect(() => {
     setQty((q) => Math.max(1, Math.min(q, v?.maxQty || 1)));
@@ -133,9 +146,13 @@ function Pdp({ p, related }) {
         </div>
 
         <div className="md:col-span-6 lg:col-span-5">
-          <h1 className="t-h1 text-[2.25rem] md:text-[2.75rem]">{p.name}</h1>
+          <div className="flex items-start justify-between gap-3">
+            <h1 className="t-h1 text-[2.25rem] md:text-[2.75rem]">{p.name}</h1>
+            <HeartButton product={p} className="-mr-2 mt-1 shrink-0" size={24} />
+          </div>
           {p.nameHi && <p lang="hi" className="mt-1 text-2xl font-semibold text-slate">{p.nameHi}</p>}
           {p.subtitle && p.subtitle !== p.nameHi && <p className="mt-2 text-slate">{p.subtitle}</p>}
+          {p.rating && <RatingSummary rating={p.rating} href="#reviews" className="mt-3" />}
 
           {v && (
             <div className="mt-6">
@@ -232,6 +249,15 @@ function Pdp({ p, related }) {
         </div>
       </section>
 
+      {faqs.length > 0 && (
+        <section aria-labelledby="faq-title" className="page mt-20 grid gap-6 md:mt-28 md:grid-cols-12 md:gap-8">
+          <h2 id="faq-title" className="t-h2 md:col-span-4">Questions about {p.name.toLowerCase()}</h2>
+          <FaqList faqs={faqs} className="md:col-span-8" />
+        </section>
+      )}
+
+      <ReviewsSection product={p} initial={reviews} eligibility={eligibility} />
+
       {related.length > 0 && (
         <section aria-labelledby="related-title" className="page mt-20 md:mt-28">
           <div className="flex flex-wrap items-end justify-between gap-2">
@@ -243,6 +269,8 @@ function Pdp({ p, related }) {
           </div>
         </section>
       )}
+
+      <RecentlyViewed exclude={p.slug} className="mt-20 md:mt-28" />
 
       <BuyBar visible={barVisible} p={p} v={v} state={cta} onAdd={() => addToCart(true)} />
     </>

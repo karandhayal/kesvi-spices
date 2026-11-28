@@ -9,15 +9,36 @@ import { CATEGORY_COPY, sentence } from '../components/shop-copy.js';
 import { breadcrumbLd, imageUrl, rootFromMatches } from '../components/schema.js';
 import { dur, ease } from '../components/motion.js';
 import { seo } from '../lib/seo.js';
+import { RecentlyViewed } from '../components/RecentlyViewed.jsx';
 
 // One module, two routes: /products (id "products") and /category/:slug (id "category").
 const SORTS = [
   ['featured', 'Our picks'],
+  ['popular', 'Most popular'],
+  ['rating', 'Top rated'],
+  ['newest', 'Newest'],
   ['price-asc', 'Price, low to high'],
   ['price-desc', 'Price, high to low'],
   ['name', 'Name, A to Z'],
 ];
 const SORT_KEYS = new Set(SORTS.map(([k]) => k));
+// Price bands in rupees: a product matches if any of its pack sizes falls in the band.
+const PRICES = [
+  ['', 'Any price', null, null],
+  ['u100', 'Under ₹100', null, 100],
+  ['100-300', '₹100 to ₹300', 100, 300],
+  ['300-600', '₹300 to ₹600', 300, 600],
+  ['o600', 'Over ₹600', 600, null],
+];
+const PRICE = Object.fromEntries(PRICES.map((p) => [p[0], p]));
+/** Keeps the current query string but changes or removes one key. */
+const withParam = (search, key, value) => {
+  const sp = new URLSearchParams(search);
+  if (value) sp.set(key, value);
+  else sp.delete(key);
+  const qs = sp.toString();
+  return qs ? `?${qs}` : '';
+};
 
 export async function loader({ context, params, request }) {
   const { catalogue } = context.services;
@@ -25,14 +46,20 @@ export async function loader({ context, params, request }) {
   const q = (url.searchParams.get('q') || '').trim().slice(0, 60);
   const sortParam = url.searchParams.get('sort');
   const sort = SORT_KEYS.has(sortParam) ? sortParam : 'featured';
+  const price = PRICE[url.searchParams.get('price')] ? url.searchParams.get('price') : '';
+  const inStock = url.searchParams.get('stock') === '1';
+  const [, , lo, hi] = PRICE[price];
   const categories = await catalogue.listCategories();
   let category = null;
   if (params.slug) {
     category = categories.find((c) => c.slug === params.slug);
     if (!category) throw data(null, { status: 404 });
   }
-  const products = await catalogue.listProducts({ category: category?.slug, q: q || undefined, sort });
-  return { categories, category, products, q, sort };
+  const products = await catalogue.listProducts({
+    category: category?.slug, q: q || undefined, sort,
+    minPrice: lo != null ? lo * 100 : undefined, maxPrice: hi != null ? hi * 100 : undefined, inStock,
+  });
+  return { categories, category, products, q, sort, price, inStock };
 }
 
 export function meta({ data: d, matches }) {
@@ -71,8 +98,8 @@ export function meta({ data: d, matches }) {
       }),
     );
   }
-  // Search results are for people, not for the index.
-  if (q) tags.push({ name: 'robots', content: 'noindex, follow' });
+  // Search results and filtered views are for people, not for the index.
+  if (q || d.price || d.inStock) tags.push({ name: 'robots', content: 'noindex, follow' });
   return tags;
 }
 
@@ -96,7 +123,7 @@ function useDelayedFlag(on, delay = 150, min = 300) {
 }
 
 export default function Shop() {
-  const { categories, category, products, q, sort } = useLoaderData();
+  const { categories, category, products, q, sort, price, inStock } = useLoaderData();
   const navigation = useNavigation();
   const location = useLocation();
   const navigate = useNavigate();
@@ -111,12 +138,12 @@ export default function Shop() {
   }, [location.hash]);
 
   function changeSort(e) {
-    const sp = new URLSearchParams(location.search);
-    if (e.target.value === 'featured') sp.delete('sort');
-    else sp.set('sort', e.target.value);
-    const qs = sp.toString();
-    navigate(`${base}${qs ? `?${qs}` : ''}`, { preventScrollReset: true, replace: true });
+    navigate(`${base}${withParam(location.search, 'sort', e.target.value === 'featured' ? '' : e.target.value)}`, { preventScrollReset: true, replace: true });
   }
+  function changePrice(e) {
+    navigate(`${base}${withParam(location.search, 'price', e.target.value)}`, { preventScrollReset: true, replace: true });
+  }
+  const filtered = Boolean(price || inStock);
 
   const sortQs = sort !== 'featured' ? `?sort=${sort}` : '';
   const countText = q
@@ -204,6 +231,12 @@ export default function Shop() {
               </button>
             </Form>
             <div className="flex items-center gap-2">
+              <label htmlFor="price" className="sr-only">Price</label>
+              <select id="price" value={price} onChange={changePrice} className="input flex-1 sm:w-auto sm:min-w-40 sm:flex-none">
+                {PRICES.map(([k, label]) => <option key={k || 'any'} value={k}>{label}</option>)}
+              </select>
+            </div>
+            <div className="flex items-center gap-2">
               <label htmlFor="sort" className="t-meta text-slate">Sort</label>
               <select id="sort" value={sort} onChange={changeSort} className="input flex-1 sm:w-auto sm:min-w-44 sm:flex-none">
                 {SORTS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
@@ -214,6 +247,24 @@ export default function Shop() {
 
         <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
           <p className="t-meta text-slate" aria-live="polite">{countText}</p>
+          <Link
+            to={`${base}${withParam(location.search, 'stock', inStock ? '' : '1')}`}
+            preventScrollReset
+            replace
+            role="switch"
+            aria-checked={inStock}
+            className={`t-meta inline-flex min-h-11 items-center gap-2 rounded-control px-2 font-semibold hover:bg-dhundh`}
+          >
+            <span aria-hidden className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${inStock ? 'bg-neel' : 'bg-rule'}`}>
+              <span className={`absolute h-4 w-4 rounded-full bg-chuna transition-transform ${inStock ? 'translate-x-[18px]' : 'translate-x-0.5'}`} />
+            </span>
+            In stock only
+          </Link>
+          {filtered && (
+            <Link to={`${base}${withParam(withParam(location.search, 'price', ''), 'stock', '')}`} className="t-meta inline-flex min-h-11 items-center gap-1 rounded-control px-2 font-semibold hover:bg-dhundh" preventScrollReset replace>
+              <X size={16} strokeWidth={1.75} /> Clear filters
+            </Link>
+          )}
           {q && (
             <Link to={`${base}${sortQs}`} className="t-meta inline-flex min-h-11 items-center gap-1 rounded-control px-2 font-semibold hover:bg-dhundh" preventScrollReset>
               <X size={16} strokeWidth={1.75} /> Clear search
@@ -244,13 +295,13 @@ export default function Shop() {
           </ul>
         ) : (
           <div className="mx-auto max-w-md py-16 text-center">
-            <h2 className="t-h2">Nothing called “{q}” here</h2>
+            <h2 className="t-h2">{q ? `Nothing called “${q}” here` : 'Nothing matches these filters'}</h2>
             <p className="mt-3 text-slate">
-              Try a simpler word, like haldi, mirch, atta or tel{category ? ', or look across the whole shop' : ''}.
+              {q ? `Try a simpler word, like haldi, mirch, atta or tel${category ? ', or look across the whole shop' : ''}.` : 'Try a wider price range, or include sizes that are out of stock.'}
             </p>
             <div className="mt-6 flex flex-wrap justify-center gap-3">
-              <Link to={base} className="inline-flex min-h-12 items-center rounded-control bg-neel px-5 font-semibold text-chuna hover:bg-neel-soft">Clear search</Link>
-              {category && (
+              <Link to={base} className="inline-flex min-h-12 items-center rounded-control bg-neel px-5 font-semibold text-chuna hover:bg-neel-soft">{q ? 'Clear search' : 'Clear filters'}</Link>
+              {category && q && (
                 <Link to={`/products?q=${encodeURIComponent(q)}`} className="inline-flex min-h-12 items-center rounded-control px-5 font-semibold hover:bg-dhundh">Search all products</Link>
               )}
             </div>
@@ -259,6 +310,7 @@ export default function Shop() {
       </div>
 
       {category && <OtherShelves categories={categories} current={category.slug} />}
+      <RecentlyViewed className="mt-20 md:mt-28" />
     </>
   );
 }
