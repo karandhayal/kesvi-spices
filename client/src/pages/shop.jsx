@@ -16,7 +16,7 @@ const Shop = () => {
   useEffect(() => {
     const fetchProducts = async () => {
       try {
-        const { data } = await axios.get('/api/products'); 
+        const { data } = await axios.get('/products'); 
         setProducts(data);
         setLoading(false);
       } catch (error) {

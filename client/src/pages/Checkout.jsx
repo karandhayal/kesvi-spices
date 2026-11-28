@@ -62,7 +62,7 @@ const Checkout = () => {
   const handleApplyCoupon = async () => {
     if(!couponInput) return;
     try {
-      const res = await axios.post('/api/orders/validate-coupon', {
+      const res = await axios.post('/orders/validate-coupon', {
         code: couponInput,
         cartTotal: cartTotal
       });
@@ -96,7 +96,7 @@ const Checkout = () => {
         razorpay_signature: paymentDetails.razorpay_signature
       };
 
-      const res = await axios.post('/api/orders/create', orderPayload);
+      const res = await axios.post('/orders/create', orderPayload);
       
       if (res.data.success) {
         navigate(`/order-success?id=${res.data.order._id}`);
@@ -123,7 +123,7 @@ const Checkout = () => {
     try {
       // A. Create Order on Server (Razorpay API)
       // Ensure you have created this route in backend/routes/payment.js
-      const { data: orderData } = await axios.post('/api/payment/create-order', { 
+      const { data: orderData } = await axios.post('/payment/create-order', { 
         orderItems: cartItems,
         couponCode,
         paymentMethod: 'ONLINE'
