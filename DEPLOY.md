@@ -33,7 +33,7 @@ Hostinger → Websites → Add website → Node.js app (or *Node.js Web App* in 
 | Install command | `npm ci` |
 | Build command | `npm run build` |
 | Start command | `npm start` |
-| Entry file (if asked) | `server/index.js` |
+| Entry file (if asked) | `server/start.cjs` (Hostinger loads the entry with `require()`; this wrapper imports `server/index.js`) |
 
 ## 3. Environment variables (hPanel → the app → Environment variables)
 
