@@ -76,14 +76,14 @@ function Hero({ packs }) {
   return (
     <section aria-labelledby="hero-title" className="page grid gap-8 pb-16 pt-8 md:grid-cols-12 md:gap-6 md:pb-24 md:pt-12">
       <div className="flex flex-col justify-center md:col-span-5 md:pr-4">
-        <h1 id="hero-title" lang="hi" className="deva-display text-[3.4rem] leading-[1.18] sm:text-[4.5rem] lg:text-[6rem]">
+        <p lang="hi" className="deva-display text-[3.4rem] leading-[1.18] sm:text-[4.5rem] lg:text-[6rem]">
           परोसा का
           <br />
           भरोसा
-        </h1>
-        <p className="mt-5 max-w-[24ch] text-[1.3125rem] font-medium leading-snug md:text-2xl" style={{ fontVariationSettings: "'wdth' 92" }}>
-          Atta, masale and kachi ghani mustard oil, made at our own unit in Rajasthan.
         </p>
+        <h1 id="hero-title" className="mt-5 max-w-[24ch] text-[1.3125rem] font-medium leading-snug md:text-2xl" style={{ fontVariationSettings: "'wdth' 92" }}>
+          Atta, masale and kachi ghani mustard oil, made at our own unit in Rajasthan.
+        </h1>
         <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3">
           <Button to="/products" size="lg">Shop staples</Button>
           <Link to="/stores" className="link font-semibold">Find a shop near you</Link>

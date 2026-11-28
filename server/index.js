@@ -21,6 +21,14 @@ if (process.env.MIGRATE_ON_START !== 'false') {
   if (done.length) logger.info({ migrations: done.map((m) => m.name) }, 'migrations applied');
 }
 
+// Fill an empty catalogue on start-up (SEED_CATALOGUE_ON_START=true). Existing
+// products are never touched; stock starts at 0 and is set in Admin → Inventory.
+if (process.env.SEED_CATALOGUE_ON_START === 'true') {
+  const { seedCatalogue } = await import('./db/seed-catalogue.js');
+  const n = await seedCatalogue({ stock: 0 });
+  if (n) logger.info(`seeded ${n} products`);
+}
+
 const build = await import(pathToFileURL(path.join(root, 'build/server/index.js')).href);
 const app = await createApp({ build });
 app.listen(config.port, () => logger.info(`Parosa running on port ${config.port} (${config.env})`));

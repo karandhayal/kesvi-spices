@@ -63,12 +63,15 @@ function load() {
   const isProd = env.NODE_ENV === 'production';
 
   if (isProd) {
-    const required = [
-      'RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET', 'RAZORPAY_WEBHOOK_SECRET',
-      'SMTP_HOST', 'SMTP_USER', 'SMTP_PASS', 'DB_PASSWORD',
-    ];
-    const missing = required.filter((k) => !env[k]);
+    const missing = ['DB_PASSWORD'].filter((k) => !env[k]);
     if (missing.length) throw new Error(`Missing required production settings: ${missing.join(', ')}`);
+    // Payments and email can be added after launch: the shop still renders and the
+    // features that need them switch off (online payment hidden, email login refused).
+    const later = [
+      'RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET', 'RAZORPAY_WEBHOOK_SECRET',
+      'SMTP_HOST', 'SMTP_USER', 'SMTP_PASS',
+    ].filter((k) => !env[k]);
+    if (later.length) console.warn(`WARNING: not configured yet, related features are off: ${later.join(', ')}`);
     if (!env.APP_URL.startsWith('https://')) throw new Error('APP_URL must be https in production');
   }
 
