@@ -131,6 +131,7 @@ export function breakupRows(t, { couponCode, deliveryText } = {}) {
     { label: 'Items (MRP)', value: t.mrpTotalPaise },
     savings > 0 && { label: 'Savings on MRP', value: savings, tone: 'save' },
     t.discountPaise > 0 && { label: couponCode ? `Coupon ${couponCode}` : 'Coupon', value: t.discountPaise, tone: 'save' },
+    t.pointsDiscountPaise > 0 && { label: 'Parosa points', value: t.pointsDiscountPaise, tone: 'save' },
     { label: 'Delivery', value: t.shippingFeePaise, text: deliveryText ?? (t.shippingFeePaise ? undefined : 'Free') },
     t.codFeePaise > 0 && { label: 'Cash on delivery fee', value: t.codFeePaise },
   ];

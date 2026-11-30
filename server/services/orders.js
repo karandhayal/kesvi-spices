@@ -13,6 +13,7 @@ import { findCart, clearCart } from './cart.js';
 import { available } from './catalogue.js';
 import { priceLines, validateCoupon } from './pricing.js';
 import { getSettings } from './settings.js';
+import { balance as pointsBalance, redeemable, spendForOrder, recordRedemption } from './rewards.js';
 import { transition, CUSTOMER_CANCELLABLE, STATUS_LABELS, ACTIVE_STATUSES } from './orderState.js';
 import { reserve, releaseOrder } from './inventory.js';
 import { checkServiceability } from './shipping.js';
@@ -55,7 +56,7 @@ function addDays(days) {
 }
 
 /** Authoritative price breakdown for the checkout summary step. */
-export async function quote(user, { addressId, paymentMethod = 'prepaid', couponCode }) {
+export async function quote(user, { addressId, paymentMethod = 'prepaid', couponCode, usePoints = false }) {
   const settings = await getSettings();
   const { cart, lines, address } = await checkoutContext(user, { addressId, paymentMethod });
   const notices = [];
@@ -83,13 +84,22 @@ export async function quote(user, { addressId, paymentMethod = 'prepaid', coupon
   }
   const weight = purchasable.reduce((s, l) => s + (l.variant.weight_grams || 0) * l.quantity, 0) + settings.shipping.packagingWeightGrams;
   const serviceability = await checkServiceability(address.pincode, { weightGrams: weight });
-  const prepaid = priceLines(purchasable, { coupon, paymentMethod: 'prepaid', settings });
+  // Points: what this cart could use, and whether the customer chose to use them.
+  const base = priceLines(purchasable, { coupon, paymentMethod: 'prepaid', settings });
+  const rules = settings.rewards;
+  const bal = rules.enabled ? await pointsBalance(user.id) : 0;
+  const usable = redeemable({ balance: bal, eligiblePaise: base.itemsSubtotalPaise - base.discountPaise, rules });
+  const pointsValuePaise = usePoints ? usable.valuePaise : 0;
+  const prepaid = priceLines(purchasable, { coupon, paymentMethod: 'prepaid', settings, pointsValuePaise });
   const cod = await codEligibility({ user, grandTotalPaise: prepaid.grandTotalPaise, serviceability, settings });
   const method = paymentMethod === 'cod' && cod.eligible ? 'cod' : 'prepaid';
-  const totals = method === 'cod' ? priceLines(purchasable, { coupon, paymentMethod: 'cod', settings }) : prepaid;
+  const totals = method === 'cod' ? priceLines(purchasable, { coupon, paymentMethod: 'cod', settings, pointsValuePaise }) : prepaid;
   const { items: _items, ...rest } = totals;
   return {
     totals: rest,
+    rewards: rules.enabled
+      ? { enabled: true, balance: bal, usablePoints: usable.points, usableValuePaise: usable.valuePaise, minRedeemPoints: rules.minRedeemPoints, applied: Boolean(usePoints && usable.points) }
+      : { enabled: false },
     paymentMethod: method,
     onlinePaymentsEnabled: config.razorpay.enabled,
     cod: { ...cod, feePaise: settings.cod.feePaise },
@@ -107,7 +117,7 @@ export async function quote(user, { addressId, paymentMethod = 'prepaid', coupon
  * Creates the order in one transaction: re-prices from the database, reserves stock,
  * records the coupon redemption. Safe to retry with the same idempotency key.
  */
-export async function placeOrder(user, { addressId, paymentMethod, couponCode, idempotencyKey, customerNote, gstin }) {
+export async function placeOrder(user, { addressId, paymentMethod, couponCode, idempotencyKey, customerNote, gstin, usePoints = false }) {
   if (!idempotencyKey || !/^[A-Za-z0-9-]{16,80}$/.test(idempotencyKey)) throw badRequest('Missing idempotency key.');
   const previous = await Order.findOne({ where: { user_id: user.id, idempotency_key: idempotencyKey } });
   if (previous) return { order: previous, replay: true };
@@ -142,7 +152,12 @@ export async function placeOrder(user, { addressId, paymentMethod, couponCode, i
     const preSubtotal = priced.reduce((s, l) => s + l.variant.price_paise * l.quantity, 0);
     const code = couponCode !== undefined ? couponCode : cart.coupon_code;
     const coupon = code ? await validateCoupon(code, { user, itemsSubtotalPaise: preSubtotal, transaction }) : null;
-    const totals = priceLines(priced, { coupon, paymentMethod, settings });
+    let points = { points: 0, valuePaise: 0 };
+    if (usePoints) {
+      const base = priceLines(priced, { coupon, paymentMethod, settings });
+      points = await spendForOrder(user, { eligiblePaise: base.itemsSubtotalPaise - base.discountPaise, transaction });
+    }
+    const totals = priceLines(priced, { coupon, paymentMethod, settings, pointsValuePaise: points.valuePaise });
 
     if (paymentMethod === 'cod') {
       const cod = await codEligibility({ user, grandTotalPaise: totals.grandTotalPaise - totals.codFeePaise, serviceability, settings });
@@ -160,6 +175,8 @@ export async function placeOrder(user, { addressId, paymentMethod, couponCode, i
         items_subtotal_paise: totals.itemsSubtotalPaise,
         mrp_total_paise: totals.mrpTotalPaise,
         discount_paise: totals.discountPaise,
+        points_redeemed: points.points,
+        points_discount_paise: totals.pointsDiscountPaise,
         shipping_fee_paise: totals.shippingFeePaise,
         cod_fee_paise: totals.codFeePaise,
         tax_total_paise: totals.taxTotalPaise,
@@ -214,6 +231,7 @@ export async function placeOrder(user, { addressId, paymentMethod, couponCode, i
       await reserve(v.id, it.quantity, { refType: 'order', refId: created.id }, transaction);
     }
 
+    await recordRedemption(user, created, points.points, transaction);
     if (coupon) {
       await CouponRedemption.create(
         { coupon_id: coupon.id, user_id: user.id, order_id: created.id, discount_paise: totals.discountPaise },
@@ -624,6 +642,8 @@ export async function serializeOrderDetail(order) {
       mrpTotalPaise: order.mrp_total_paise,
       itemsSubtotalPaise: order.items_subtotal_paise,
       discountPaise: order.discount_paise,
+      pointsDiscountPaise: order.points_discount_paise || 0,
+      pointsRedeemed: order.points_redeemed || 0,
       shippingFeePaise: order.shipping_fee_paise,
       codFeePaise: order.cod_fee_paise,
       taxTotalPaise: order.tax_total_paise,

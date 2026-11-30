@@ -17,6 +17,7 @@ const NAV = (s, owner) => [
       { to: '/admin/orders?queue=to_confirm', label: 'To confirm', count: s?.queues?.placed, sub: true },
       { to: '/admin/orders?queue=to_pack', label: 'To pack', count: s?.queues?.confirmed, sub: true },
       { to: '/admin/orders?queue=to_ship', label: 'To ship', count: s?.queues?.packed, sub: true },
+      { to: '/admin/shipping', label: 'Shipping', count: s?.shippingExceptions },
       { to: '/admin/returns', label: 'Returns', count: s?.openReturns },
       owner && { to: '/admin/reviews', label: 'Reviews', count: s?.pendingReviews },
       { to: '/admin/leads', label: 'Leads', count: s?.newLeads },
@@ -34,6 +35,7 @@ const NAV = (s, owner) => [
   owner && {
     label: 'Business',
     items: [
+      owner && { to: '/admin/analytics', label: 'Analytics' },
       { to: '/admin/customers', label: 'Customers' },
       { to: '/admin/stores', label: 'Store finder' },
       { to: '/admin/settings', label: 'Settings' },

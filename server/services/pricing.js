@@ -9,7 +9,7 @@ import { badRequest } from '../lib/errors.js';
  * @param lines [{ variant (with .product), quantity }]
  * @param opts  { coupon, paymentMethod: 'prepaid'|'cod'|null, settings }
  */
-export function priceLines(lines, { coupon = null, paymentMethod = null, settings }) {
+export function priceLines(lines, { coupon = null, paymentMethod = null, settings, pointsValuePaise = 0 }) {
   const items = lines.map(({ variant, quantity }) => ({
     variantId: variant.id,
     productId: variant.product_id,
@@ -39,20 +39,26 @@ export function priceLines(lines, { coupon = null, paymentMethod = null, setting
     }
   }
 
+  // Points are worth money off the goods after the coupon (the caller has already capped them).
+  const pointsDiscount = Math.max(0, Math.min(pointsValuePaise, itemsSubtotal - discount));
+  const allDiscount = discount + pointsDiscount;
+
   // Spread the discount across lines in proportion to their value (needed for GST).
-  let remaining = discount;
+  let remaining = allDiscount;
   items.forEach((it, idx) => {
-    const share = idx === items.length - 1 ? remaining : Math.floor((discount * it.lineSubtotalPaise) / (itemsSubtotal || 1));
+    const share = idx === items.length - 1 ? remaining : Math.floor((allDiscount * it.lineSubtotalPaise) / (itemsSubtotal || 1));
     it.lineDiscountPaise = Math.min(share, it.lineSubtotalPaise);
     remaining -= it.lineDiscountPaise;
     it.lineTotalPaise = it.lineSubtotalPaise - it.lineDiscountPaise;
     it.lineTaxPaise = includedTax(it.lineTotalPaise, it.gstRateBp);
   });
 
-  const afterDiscount = itemsSubtotal - discount;
+  const afterDiscount = itemsSubtotal - allDiscount;
+  // Free delivery is judged before points, so spending points never costs the customer free delivery.
+  const forThreshold = itemsSubtotal - discount;
   const { flatFeePaise, freeShippingThresholdPaise } = settings.shipping;
   const shippingFee =
-    items.length === 0 || freeShipping || (freeShippingThresholdPaise > 0 && afterDiscount >= freeShippingThresholdPaise)
+    items.length === 0 || freeShipping || (freeShippingThresholdPaise > 0 && forThreshold >= freeShippingThresholdPaise)
       ? 0
       : flatFeePaise;
   const codFee = paymentMethod === 'cod' ? settings.cod.feePaise : 0;
@@ -69,13 +75,14 @@ export function priceLines(lines, { coupon = null, paymentMethod = null, setting
     itemsSubtotalPaise: itemsSubtotal,
     productSavingsPaise: mrpTotal - itemsSubtotal,
     discountPaise: discount,
+    pointsDiscountPaise: pointsDiscount,
     shippingFeePaise: shippingFee,
     codFeePaise: codFee,
     taxTotalPaise: taxTotal,
     grandTotalPaise: grandTotal,
     freeShippingRemainingPaise:
-      freeShippingThresholdPaise > 0 && afterDiscount < freeShippingThresholdPaise && !freeShipping
-        ? freeShippingThresholdPaise - afterDiscount
+      freeShippingThresholdPaise > 0 && forThreshold < freeShippingThresholdPaise && !freeShipping
+        ? freeShippingThresholdPaise - forThreshold
         : 0,
     totalWeightGrams: items.reduce((s, i) => s + i.weightGrams, 0),
     couponCode: coupon?.code ?? null,

@@ -25,7 +25,7 @@ const blankVariant = (first = false) => ({
 const toForm = (p) => ({
   categoryId: str(p.categoryId), name: str(p.name), nameHi: str(p.nameHi), slug: str(p.slug), subtitle: str(p.subtitle),
   shortDescription: str(p.shortDescription), color: p.color || 'haze', description: str(p.description), highlights: p.highlights?.length ? [...p.highlights] : [''],
-  ingredients: str(p.ingredients), storageInstructions: str(p.storageInstructions), shelfLifeDays: str(p.shelfLifeDays), countryOfOrigin: str(p.countryOfOrigin || 'India'),
+  ingredients: str(p.ingredients), storageInstructions: str(p.storageInstructions), shelfLifeDays: str(p.shelfLifeDays), reorderDays: str(p.reorderDays), countryOfOrigin: str(p.countryOfOrigin || 'India'),
   hsnCode: str(p.hsnCode), gstRateBp: str(p.gstRateBp ?? 500), seoTitle: str(p.seoTitle), seoDescription: str(p.seoDescription),
   isActive: p.isActive ?? true, isFeatured: p.isFeatured ?? false, sortOrder: str(p.sortOrder ?? 0),
   variants: p.variants?.length
@@ -41,7 +41,7 @@ const toBody = (f) => ({
   categoryId: Number(f.categoryId) || undefined, name: f.name, nameHi: orNull(f.nameHi), slug: f.slug, subtitle: orNull(f.subtitle),
   shortDescription: orNull(f.shortDescription), color: f.color || null, description: orNull(f.description),
   highlights: f.highlights.map((h) => h.trim()).filter(Boolean), ingredients: orNull(f.ingredients), storageInstructions: orNull(f.storageInstructions),
-  shelfLifeDays: intOrNull(f.shelfLifeDays), countryOfOrigin: f.countryOfOrigin || 'India', hsnCode: orNull(f.hsnCode), gstRateBp: Number(f.gstRateBp),
+  shelfLifeDays: intOrNull(f.shelfLifeDays), reorderDays: intOrNull(f.reorderDays), countryOfOrigin: f.countryOfOrigin || 'India', hsnCode: orNull(f.hsnCode), gstRateBp: Number(f.gstRateBp),
   seoTitle: orNull(f.seoTitle), seoDescription: orNull(f.seoDescription), isActive: f.isActive, isFeatured: f.isFeatured, sortOrder: Number(f.sortOrder) || 0,
   variants: f.variants.map((v) => ({
     ...(v.id ? { id: v.id } : {}), sku: v.sku, label: v.label, netQtyValue: v.netQtyValue === '' ? null : Number(v.netQtyValue), netQtyUnit: v.netQtyValue === '' ? null : v.netQtyUnit || null,
@@ -174,6 +174,7 @@ export default function ProductEdit() {
               <Text label="Ingredients" rows={2} maxLength={2000} {...bind('ingredients')} className="sm:col-span-2" />
               <Text label="Storage" rows={2} maxLength={1000} {...bind('storageInstructions')} className="sm:col-span-2" />
               <Text label="Shelf life (days)" inputMode="numeric" {...bind('shelfLifeDays')} />
+              <Text label="Reorder reminder after (days)" inputMode="numeric" {...bind('reorderDays')} hint="How long one pack usually lasts a family. Empty means no reminder." />
               <Text label="Country of origin" maxLength={60} {...bind('countryOfOrigin')} />
               <Text label="HSN code" inputMode="numeric" hint="4–8 digits, for GST invoices." {...bind('hsnCode')} />
               <Select label="GST rate" {...bind('gstRateBp')}>

@@ -11,6 +11,7 @@ import { authLimiter, checkoutLimiter, couponLimiter, formLimiter } from '../mid
 import { badRequest, notFound, forbidden } from '../lib/errors.js';
 import { imageUpload, savePrivatePhoto, saveReviewPhoto, deleteReviewPhotos, PRIVATE_DIR } from '../lib/uploads.js';
 import { whatsappAvailable } from '../lib/whatsapp.js';
+import { smsAvailable } from '../lib/sms.js';
 import {
   requestOtp, loginWithOtp, createSession, revokeSession, revokeAllSessions, verifyAdminTotp, verifyContact, checkOtp,
 } from '../services/auth.js';
@@ -20,6 +21,8 @@ import { eligibility, createReview, productReviews } from '../services/reviews.j
 import { listWishlist, wishlistProductIds, addToWishlist, removeFromWishlist } from '../services/wishlist.js';
 import { publicFaqs } from '../services/faqs.js';
 import { customerCode } from '../lib/customerCode.js';
+import * as rewards from '../services/rewards.js';
+import { subscribeStockAlert, unsubscribe } from '../services/reminders.js';
 import * as cartSvc from '../services/cart.js';
 import { validateCoupon } from '../services/pricing.js';
 import * as orders from '../services/orders.js';
@@ -48,6 +51,8 @@ function serializeUser(u, session) {
   return {
     id: u.id,
     customerCode: customerCode(u.id),
+    referralCode: rewards.referralCode(u.id),
+    remindersOptIn: u.reminders_opt_in !== false,
     name: u.name,
     email: u.email,
     emailVerified: Boolean(u.email_verified_at),
@@ -61,7 +66,11 @@ function serializeUser(u, session) {
   };
 }
 
-r.get('/auth/options', (_req, res) => res.json({ email: true, whatsapp: whatsappAvailable() }));
+// "whatsapp" is the mobile-number channel; mobileVia says how the code arrives.
+r.get('/auth/options', (_req, res) => {
+  const via = [config.whatsapp.enabled || !config.isProd ? 'whatsapp' : null, smsAvailable() ? 'sms' : null].filter(Boolean);
+  res.json({ email: true, whatsapp: whatsappAvailable(), mobileVia: via });
+});
 
 r.post('/auth/otp/request', authLimiter, validate({ body: contactSchema }), wrap(async (req, res) => {
   ensureChannel(req.body.channel);
@@ -79,6 +88,12 @@ r.post(
     if (req.session) await revokeSession(req.session.id); // rotate on login
     const { token, maxAgeMs } = await createSession(user, { ip: req.ip, userAgent: req.get('user-agent') });
     res.cookie(SESSION_COOKIE, token, cookieOptions(maxAgeMs));
+    // A friend's referral link (?ref=CODE) counts only for a brand-new account.
+    const ref = req.cookies?.parosa_ref;
+    if (ref) {
+      if (isNew) await rewards.attachReferral(user, ref);
+      res.clearCookie('parosa_ref', cookieOptions());
+    }
     const guestToken = req.cookies?.[CART_COOKIE];
     if (guestToken) {
       await cartSvc.mergeGuestCart(guestToken, user);
@@ -112,11 +127,12 @@ r.get('/me', (req, res) => res.json({ user: req.user ? serializeUser(req.user, r
 r.patch(
   '/me',
   requireAuth,
-  validate({ body: z.object({ name: v.name.optional(), marketingOptIn: z.boolean().optional() }).strict() }),
+  validate({ body: z.object({ name: v.name.optional(), marketingOptIn: z.boolean().optional(), remindersOptIn: z.boolean().optional() }).strict() }),
   wrap(async (req, res) => {
     const patch = {};
     if (req.body.name !== undefined) patch.name = req.body.name;
     if (req.body.marketingOptIn !== undefined) patch.marketing_opt_in = req.body.marketingOptIn;
+    if (req.body.remindersOptIn !== undefined) patch.reminders_opt_in = req.body.remindersOptIn;
     await req.user.update(patch);
     res.json({ user: serializeUser(req.user, req.session) });
   }),
@@ -325,6 +341,38 @@ r.post('/products/:slug/reviews', formLimiter, requireAuth, imageUpload(3).array
 r.get('/products/:slug/faqs', wrap(async (req, res) => res.json({ faqs: await publicFaqs(await productIdFor(req.params.slug)) })));
 r.get('/faqs', wrap(async (_req, res) => res.json({ faqs: await publicFaqs(null) })));
 
+// ---- Rewards ------------------------------------------------------------------------------------
+
+r.get('/me/rewards', requireAuth, wrap(async (req, res) => {
+  const rules = (await getSettings()).rewards;
+  if (!rules.enabled) return res.json({ enabled: false });
+  res.json({
+    enabled: true,
+    balance: await rewards.balance(req.user.id),
+    history: await rewards.history(req.user.id),
+    referralCode: rewards.referralCode(req.user.id),
+    rules: {
+      pointsPer100Rupees: rules.pointsPer100Rupees, pointValuePaise: rules.pointValuePaise, minRedeemPoints: rules.minRedeemPoints,
+      maxRedeemPercent: rules.maxRedeemPercent, expiryDays: rules.expiryDays,
+      referralEnabled: rules.referralEnabled, referrerPoints: rules.referrerPoints, refereePoints: rules.refereePoints,
+    },
+  });
+}));
+
+// ---- Back in stock and reminder preferences ------------------------------------------------------
+
+r.post('/stock-alerts', formLimiter, validate({ body: z.object({ variantId: v.id, email: v.email.optional() }).strict() }), wrap(async (req, res) => {
+  if (!req.user && !req.body.email) throw badRequest('Enter your email so we can tell you.', { fields: { email: 'Required' } });
+  const out = await subscribeStockAlert({ variantId: req.body.variantId, user: req.user, email: req.user ? null : req.body.email });
+  if (!out.ok) throw badRequest(out.reason === 'in_stock' ? 'Good news: this pack is in stock now.' : 'Product not found.');
+  res.status(201).json({ ok: true });
+}));
+
+r.post('/unsubscribe', formLimiter, validate({ body: z.object({ t: z.string().max(60) }).strict() }), wrap(async (req, res) => {
+  if (!(await unsubscribe(req.body.t))) throw badRequest('This link is not valid. You can switch reminders off in your account.');
+  res.json({ ok: true });
+}));
+
 // ---- Wishlist ----------------------------------------------------------------------------------
 
 r.get('/me/wishlist', requireAuth, wrap(async (req, res) => res.json({ products: await listWishlist(req.user.id) })));
@@ -452,6 +500,7 @@ const checkoutBody = z
     couponCode: z.string().trim().max(40).nullable().optional(),
     customerNote: z.string().trim().max(500).optional(),
     gstin: z.string().trim().toUpperCase().regex(/^([0-9A-Z]{15})?$/, 'GSTIN must be 15 characters').optional(),
+    usePoints: z.boolean().optional(),
   })
   .strict();
 

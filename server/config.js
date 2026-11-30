@@ -44,6 +44,9 @@ const schema = z.object({
   WHATSAPP_OTP_TEMPLATE: z.string().default('parosa_login_otp'),
   WHATSAPP_TEMPLATE_LANG: z.string().default('en'),
 
+  MSG91_AUTH_KEY: z.string().default(''),
+  MSG91_OTP_TEMPLATE_ID: z.string().default(''),
+
   SHIPROCKET_EMAIL: z.string().default(''),
   SHIPROCKET_PASSWORD: z.string().default(''),
   SHIPROCKET_WEBHOOK_TOKEN: z.string().default(''),
@@ -119,6 +122,7 @@ function load() {
       lang: env.WHATSAPP_TEMPLATE_LANG,
       enabled: Boolean(env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID),
     },
+    sms: { authKey: env.MSG91_AUTH_KEY, otpTemplateId: env.MSG91_OTP_TEMPLATE_ID },
     shiprocket: {
       email: env.SHIPROCKET_EMAIL,
       password: env.SHIPROCKET_PASSWORD,

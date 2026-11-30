@@ -15,6 +15,8 @@ import { RatingSummary } from '../components/Stars.jsx';
 import { ReviewsSection } from '../components/Reviews.jsx';
 import { FaqList } from '../components/FaqList.jsx';
 import { RecentlyViewed, recordView } from '../components/RecentlyViewed.jsx';
+import { NotifyMe } from '../components/NotifyMe.jsx';
+import { BoughtTogether } from '../components/BoughtTogether.jsx';
 import { api } from '../lib/api.js';
 import { deliveryRange, rupees } from '../lib/format.js';
 import { seo } from '../lib/seo.js';
@@ -24,13 +26,14 @@ export async function loader({ context, params }) {
   const product = await catalogue.getProductBySlug(params.slug);
   if (!product) throw data(null, { status: 404 });
   // Reviews and questions are in the first HTML, so search engines and slow phones get them too.
-  const [related, reviewPage, eligibility, productFaqs] = await Promise.all([
+  const [related, reviewPage, eligibility, productFaqs, together] = await Promise.all([
     catalogue.relatedProducts(product, 4),
     reviews.productReviews(product.id, { pageSize: 6 }),
     reviews.eligibility(context.user, product.id),
     faqs.publicFaqs(product.id),
+    catalogue.boughtTogether(product, 3),
   ]);
-  return { product, related, reviews: reviewPage, eligibility, faqs: productFaqs };
+  return { product, related, reviews: reviewPage, eligibility, faqs: productFaqs, together, user: context.user ? { id: context.user.id } : null };
 }
 
 const crumbs = (p) => [
@@ -62,12 +65,12 @@ export function meta({ data: d, matches }) {
 }
 
 export default function ProductPage() {
-  const { product: p, related, reviews, eligibility, faqs } = useLoaderData();
+  const { product: p, related, reviews, eligibility, faqs, together, user } = useLoaderData();
   // A new product (via a related tile) starts fresh: same component, new key.
-  return <Pdp key={p.slug} p={p} related={related} reviews={reviews} eligibility={eligibility} faqs={faqs} />;
+  return <Pdp key={p.slug} p={p} related={related} reviews={reviews} eligibility={eligibility} faqs={faqs} together={together} user={user} />;
 }
 
-function Pdp({ p, related, reviews, eligibility, faqs }) {
+function Pdp({ p, related, reviews, eligibility, faqs, together, user }) {
   const { settings } = useRouteLoaderData('root');
   const { add, setOpen } = useCart();
   const navigate = useNavigate();
@@ -217,6 +220,7 @@ function Pdp({ p, related, reviews, eligibility, faqs }) {
               Buy now
             </Button>
           </div>
+          {v && !v.inStock && <NotifyMe key={v.id} variant={v} productName={p.name} user={user} />}
 
           <DeliveryFacts settings={settings} />
           <DeliveryCheck />
@@ -255,6 +259,8 @@ function Pdp({ p, related, reviews, eligibility, faqs }) {
           <FaqList faqs={faqs} className="md:col-span-8" />
         </section>
       )}
+
+      {v?.inStock && together?.products?.length > 0 && <BoughtTogether product={p} variant={v} picks={together.products} fromOrders={together.fromOrders} />}
 
       <ReviewsSection product={p} initial={reviews} eligibility={eligibility} />
 

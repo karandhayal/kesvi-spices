@@ -22,6 +22,11 @@ const METHODS = {
   whatsapp: { label: 'WhatsApp', field: 'WhatsApp number' },
   email: { label: 'Email', field: 'Email address' },
 };
+// The mobile channel is named after how the code actually arrives (WhatsApp, SMS or both).
+const mobileMethod = (via = ['whatsapp']) =>
+  via.includes('whatsapp') && via.includes('sms') ? { label: 'Mobile', field: 'Mobile number', how: 'on WhatsApp and by SMS to' }
+    : via.includes('sms') ? { label: 'Mobile (SMS)', field: 'Mobile number', how: 'by SMS to' }
+      : { label: 'WhatsApp', field: 'WhatsApp number', how: 'on WhatsApp to' };
 
 export default function Login() {
   const [params] = useSearchParams();
@@ -50,6 +55,7 @@ export default function Login() {
     api('/auth/options')
       .then((o) => {
         setOptions(o);
+        METHODS.whatsapp = { ...METHODS.whatsapp, ...mobileMethod(o.mobileVia) };
         setMethod(o.whatsapp ? 'whatsapp' : 'email');
       })
       .catch(() => {
@@ -235,7 +241,7 @@ export default function Login() {
           <>
             <h1 ref={headingRef} tabIndex={-1} className="t-h1 outline-none">Enter the code</h1>
             <p className="mt-3 max-w-[44ch] text-slate">
-              We sent a 6-digit code {method === 'whatsapp' ? 'on WhatsApp to' : 'to'} <span className="tnum font-semibold text-neel">{shown}</span>. It works for 10 minutes.
+              We sent a 6-digit code {method === 'whatsapp' ? METHODS.whatsapp.how || 'on WhatsApp to' : 'to'} <span className="tnum font-semibold text-neel">{shown}</span>. It works for 10 minutes.
             </p>
             <button
               type="button"

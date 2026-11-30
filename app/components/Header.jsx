@@ -4,11 +4,12 @@ import { AnimatePresence, motion, useAnimationControls } from 'framer-motion';
 import { Heart, Menu, Search, ShoppingBag, User, X } from 'lucide-react';
 import { useCart } from './cart.jsx';
 import { SearchPanel } from './SearchPanel.jsx';
+import { MegaItem } from './MegaMenu.jsx';
 
 const NAV = [
-  { to: '/category/atta', label: 'Atta' },
-  { to: '/category/spices', label: 'Spices' },
-  { to: '/category/mustard-oil', label: 'Mustard oil' },
+  { to: '/category/atta', label: 'Atta', slug: 'atta' },
+  { to: '/category/spices', label: 'Spices', slug: 'spices' },
+  { to: '/category/mustard-oil', label: 'Mustard oil', slug: 'mustard-oil' },
   { to: '/about', label: 'Our mill' },
 ];
 
@@ -56,13 +57,15 @@ export function Header({ user }) {
         <Logo />
         <nav aria-label="Main" className="ml-8 hidden md:block">
           <ul className="flex items-center gap-1">
-            {NAV.map((n) => (
+            {NAV.map((n) => (n.slug ? (
+              <MegaItem key={n.to} to={n.to} label={n.label} slug={n.slug} />
+            ) : (
               <li key={n.to}>
                 <NavLink to={n.to} className={({ isActive }) => `rounded-control px-3 py-2 font-medium hover:bg-dhundh ${isActive ? 'underline decoration-2 underline-offset-[10px]' : ''}`}>
                   {n.label}
                 </NavLink>
               </li>
-            ))}
+            )))}
           </ul>
         </nav>
         <div className="ml-auto flex items-center">

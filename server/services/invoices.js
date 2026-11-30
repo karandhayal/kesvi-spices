@@ -115,6 +115,7 @@ export async function renderInvoicePdf(orderId) {
   const totalsRows = [
     ['Items total', rs(order.items_subtotal_paise)],
     ...(order.discount_paise ? [[`Coupon ${order.coupon_code || ''}`.trim(), `- ${rs(order.discount_paise)}`]] : []),
+    ...(order.points_discount_paise ? [[`Parosa points (${order.points_redeemed})`, `- ${rs(order.points_discount_paise)}`]] : []),
     ...(order.shipping_fee_paise ? [['Delivery', rs(order.shipping_fee_paise)]] : []),
     ...(order.cod_fee_paise ? [['Cash on delivery fee', rs(order.cod_fee_paise)]] : []),
     ['Tax included (GST)', rs(order.tax_total_paise)],

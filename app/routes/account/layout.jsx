@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { NavLink, Outlet, redirect, useLocation, useNavigate, useRevalidator } from 'react-router';
+import { NavLink, Outlet, redirect, useLocation, useNavigate, useRevalidator, useRouteLoaderData } from 'react-router';
 import { LogOut } from 'lucide-react';
 import { api } from '../../lib/api.js';
 import { noindex } from '../../lib/seo.js';
@@ -21,6 +21,7 @@ const NAV = [
   { to: '/account', label: 'Profile', end: true },
   { to: '/account/orders', label: 'My orders' },
   { to: '/account/wishlist', label: 'Wishlist' },
+  { to: '/account/rewards', label: 'Rewards', rewardsOnly: true },
   { to: '/account/addresses', label: 'Addresses' },
 ];
 
@@ -29,6 +30,7 @@ export default function AccountLayout() {
   const location = useLocation();
   const revalidator = useRevalidator();
   const { refresh } = useCart();
+  const rewardsOn = Boolean(useRouteLoaderData('root')?.settings?.rewards?.enabled);
   const { toast } = useToast();
   const [me, setMe] = useState(null);
   const [leaving, setLeaving] = useState(false);
@@ -92,7 +94,7 @@ export default function AccountLayout() {
           </p>
           {/* Phones: a row of tabs that scrolls sideways if it must */}
           <ul className="-mx-4 flex gap-1 overflow-x-auto border-b border-rule px-4 md:mx-0 md:block md:space-y-1 md:border-0 md:px-0">
-            {NAV.map((n) => (
+            {NAV.filter((n) => !n.rewardsOnly || rewardsOn).map((n) => (
               <li key={n.to} className="shrink-0">
                 <NavLink
                   to={n.to}

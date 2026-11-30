@@ -39,6 +39,7 @@ export default function Checkout() {
 
   const [method, setMethod] = useState(null);
   const [quote, setQuote] = useState(null);
+  const [usePoints, setUsePoints] = useState(false);
   const [quoting, setQuoting] = useState(false);
   const [quoteError, setQuoteError] = useState(null);
   const [verifying, setVerifying] = useState(false);
@@ -94,7 +95,7 @@ export default function Checkout() {
       if (!addressId) return null;
       setQuoting(true);
       try {
-        const q = await api('/checkout/quote', { method: 'POST', body: { addressId, paymentMethod: wanted || 'prepaid' } });
+        const q = await api('/checkout/quote', { method: 'POST', body: { addressId, paymentMethod: wanted || 'prepaid', usePoints } });
         setQuote(q);
         setQuoteError(null);
         return q;
@@ -105,10 +106,10 @@ export default function Checkout() {
         setQuoting(false);
       }
     },
-    [addressId, onAuthError],
+    [addressId, onAuthError, usePoints],
   );
 
-  // Re-quote when the address, payment method or cart changes.
+  // Re-quote when the address, payment method, points choice or cart changes.
   const cartSig = cart ? `${cart.itemCount}:${cart.totals?.grandTotalPaise}:${cart.couponCode}` : '';
   useEffect(() => {
     if (!addressId || pending || placedRef.current) return;
@@ -118,7 +119,7 @@ export default function Checkout() {
       setMethod(q.onlinePaymentsEnabled || !q.cod.eligible ? 'prepaid' : 'cod');
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [addressId, method, cartSig, pending]);
+  }, [addressId, method, cartSig, pending, usePoints]);
 
   const selected = addresses?.find((a) => a.id === addressId);
   const t = quote?.totals;
@@ -166,6 +167,7 @@ export default function Checkout() {
           addressId,
           paymentMethod: method,
           couponCode: quote.couponCode ?? null,
+          ...(quote.rewards?.applied ? { usePoints: true } : {}),
           ...(note.trim() ? { customerNote: note.trim() } : {}),
           ...(gstin ? { gstin } : {}),
         },
@@ -365,6 +367,21 @@ export default function Checkout() {
                     </Notice>
                   )}
                   {quote?.couponError && <Notice tone="error" className="mt-4">Coupon not applied: {quote.couponError}</Notice>}
+                  {quote?.rewards?.enabled && quote.rewards.balance > 0 && (
+                    <div className="mt-4 rounded-control bg-dhundh p-4">
+                      {quote.rewards.usablePoints > 0 ? (
+                        <label className="flex cursor-pointer items-start gap-3">
+                          <input type="checkbox" checked={usePoints} onChange={(e) => setUsePoints(e.target.checked)} className="mt-1 h-5 w-5 accent-neel" />
+                          <span>
+                            <span className="font-semibold">Use {quote.rewards.usablePoints} Parosa points</span> and save <span className="tnum font-semibold text-dhania">{rupees(quote.rewards.usableValuePaise)}</span>
+                            <span className="t-meta block text-slate">You have {quote.rewards.balance} points.</span>
+                          </span>
+                        </label>
+                      ) : (
+                        <p className="t-meta text-slate">You have {quote.rewards.balance} Parosa points. You can use them from {quote.rewards.minRedeemPoints} points.</p>
+                      )}
+                    </div>
+                  )}
                   <ul className="mt-4 divide-y divide-dhundh">
                     {lines.map((l) => (
                       <li key={l.id} className="flex items-center gap-4 py-3">

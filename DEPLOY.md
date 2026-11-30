@@ -100,7 +100,22 @@ Meta Business Manager → WhatsApp → API setup: get a permanent access token (
 | `parosa_order_cancelled` | Utility | Hi {{1}}, your order {{2}} has been cancelled. |
 | `parosa_refund_initiated` | Utility | Hi {{1}}, the refund for order {{2}} has been started. |
 
+Reminder templates (category **Marketing**; only sent to customers who have not switched reminders off):
+
+| Template | Body (example) |
+|---|---|
+| `parosa_cart_reminder` | Hi {{1}}, your Parosa cart is saved. Finish your order any time. |
+| `parosa_back_in_stock` | Hi {{1}}, {{2}} is back in stock at Parosa. |
+| `parosa_review_request` | Hi {{1}}, how was your order {{2}}? Tell other families in a review. |
+| `parosa_reorder_reminder` | Hi {{1}}, time to restock {{2}}? Reorder in one tap from My Orders. |
+
 Each order message can include a URL button to `https://parosa.co.in/account/orders/{{1}}` if you add one.
+
+## 6b. SMS login codes (optional, MSG91)
+
+India requires DLT registration for SMS. Register your business and sender ID on a DLT portal (e.g. Jio, Vodafone Idea,
+Airtel), get an OTP content template approved, add it in MSG91 → OTP → Templates, then set `MSG91_AUTH_KEY` and
+`MSG91_OTP_TEMPLATE_ID`. The login screen then sends mobile codes by SMS (and WhatsApp too, if that is set up).
 
 ## 7. Shiprocket
 
@@ -108,6 +123,11 @@ Shiprocket → Settings → API → create an **API user** (not your main login)
 Settings → Pickup addresses: the pickup location name must match *Admin → Settings → Shipping → pickup location name*.
 Webhook (Settings → API → Webhooks): URL `https://parosa.co.in/api/webhooks/shiprocket`, token = a random string also set
 as `SHIPROCKET_WEBHOOK_TOKEN`. Tracking is also polled hourly in case a webhook is missed.
+
+Admin → Shipping uses three more Shiprocket calls: NDR action (`POST /ndr/{awb}/action`), return order
+(`POST /orders/create/return`) and manifest (`POST /manifests/generate`). Confirm each against
+https://apidocs.shiprocket.in with the live API user before relying on them; if one fails, the admin sees the error and
+nothing in the order changes — do that step in the Shiprocket panel instead.
 
 ## 8. Domain, HTTPS, search
 

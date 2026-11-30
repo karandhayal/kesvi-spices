@@ -79,6 +79,35 @@ const GROUPS = [
     ],
   },
   {
+    key: 'reminders',
+    title: 'Reminders',
+    intro: 'Sent once each, by email and WhatsApp, only to customers who have not switched reminders off. Every email has a one-click unsubscribe link.',
+    fields: [
+      ['cartEnabled', 'Remind customers about a cart they left', 'bool', null, 'full'],
+      ['cartDelayHours', 'Wait before the cart reminder (hours)', 'int', 'Counted from the last change to the cart. Carts older than 3 days are not reminded.'],
+      ['backInStockEnabled', 'Tell customers when a pack is back in stock', 'bool', 'Customers tap “Notify me” on an out-of-stock pack.', 'full'],
+      ['reviewRequestEnabled', 'Ask for a review after delivery', 'bool', null, 'full'],
+      ['reviewRequestDays', 'Days after delivery to ask for a review', 'int'],
+      ['reorderEnabled', 'Send a reorder reminder', 'bool', 'Only for products with a reorder interval (Admin › Products › edit).', 'full'],
+    ],
+  },
+  {
+    key: 'rewards',
+    title: 'Rewards',
+    intro: 'Points customers earn on delivered orders and spend at checkout. Off until you switch it on. Changing the rules does not change points already earned.',
+    fields: [
+      ['enabled', 'Run the points programme', 'bool', null, 'full'],
+      ['pointsPer100Rupees', 'Points earned per ₹100', 'int', 'On the goods after discounts, not delivery or COD fees. Given when the order is delivered.'],
+      ['pointValuePaise', 'Value of one point', 'money', 'e.g. ₹1.00.'],
+      ['minRedeemPoints', 'Fewest points that can be used', 'int'],
+      ['maxRedeemPercent', 'Points can pay at most (% of goods)', 'int', 'Keeps a margin on every order.'],
+      ['expiryDays', 'Points expire after (days)', 'int', '0 means they never expire. Oldest points are used first.'],
+      ['referralEnabled', 'Refer a friend', 'bool', 'Each customer gets a link. The bonus is given when the friend’s first order is delivered.', 'full'],
+      ['referrerPoints', 'Points for the customer who referred', 'int'],
+      ['refereePoints', 'Points for the new customer', 'int'],
+    ],
+  },
+  {
     key: 'organic',
     title: 'Organic atta waitlist',
     fields: [

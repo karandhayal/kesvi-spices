@@ -69,6 +69,9 @@ async function loadVariant(variantId, transaction) {
   return variant;
 }
 
+// The cart's updated_at is "last touched": abandoned-cart reminders wait from this moment.
+const touch = (cart) => Cart.update({ updated_at: new Date() }, { where: { id: cart.id } });
+
 export async function addItem(cart, variantId, quantity) {
   const variant = await loadVariant(variantId);
   const stock = available(variant);
@@ -81,6 +84,7 @@ export async function addItem(cart, variantId, quantity) {
   const qty = Math.min(wanted, stock, MAX_LINE_QTY);
   if (existing) await existing.update({ quantity: qty });
   else await CartItem.create({ cart_id: cart.id, variant_id: variant.id, quantity: qty });
+  await touch(cart);
   return { capped: qty < wanted, quantity: qty };
 }
 
@@ -98,6 +102,7 @@ export async function setItemQuantity(cart, itemId, quantity) {
     return { removed: true };
   }
   await item.update({ quantity: qty });
+  await touch(cart);
   return { capped: qty < quantity, quantity: qty };
 }
 

@@ -2,10 +2,12 @@ import { DataTypes } from 'sequelize';
 import sequelize from '../db/sequelize.js';
 import { tables } from '../db/schema-v1.js';
 import { tables as tablesV2, productColumns } from '../db/schema-v2.js';
+import { tables as tablesV3, columns as columnsV3 } from '../db/schema-v3.js';
 
 // Each migration's schema file adds tables; columns added to an existing table are merged in.
-const byName = Object.fromEntries([...tables, ...tablesV2].map((t) => [t.name, { ...t, attributes: { ...t.attributes } }]));
+const byName = Object.fromEntries([...tables, ...tablesV2, ...tablesV3].map((t) => [t.name, { ...t, attributes: { ...t.attributes } }]));
 Object.assign(byName.products.attributes, productColumns);
+for (const [table, cols] of Object.entries(columnsV3)) Object.assign(byName[table].attributes, cols);
 // 0003: code_hash widened (salt + "." + hmac).
 byName.otp_challenges.attributes.code_hash = { ...byName.otp_challenges.attributes.code_hash, type: DataTypes.STRING(160) };
 
@@ -55,6 +57,8 @@ export const Lead = define('Lead', 'leads');
 export const Review = define('Review', 'reviews');
 export const Faq = define('Faq', 'faqs');
 export const WishlistItem = define('WishlistItem', 'wishlist_items');
+export const StockAlert = define('StockAlert', 'stock_alerts');
+export const PointsEntry = define('PointsEntry', 'points_ledger');
 
 // Associations
 User.hasMany(Address, { foreignKey: 'user_id', as: 'addresses' });
@@ -70,6 +74,8 @@ Variant.belongsTo(Product, { foreignKey: 'product_id', as: 'product' });
 
 Cart.hasMany(CartItem, { foreignKey: 'cart_id', as: 'items' });
 CartItem.belongsTo(Cart, { foreignKey: 'cart_id' });
+Cart.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
+OrderItem.belongsTo(Product, { foreignKey: 'product_id', as: 'product' });
 CartItem.belongsTo(Variant, { foreignKey: 'variant_id', as: 'variant' });
 
 Order.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
@@ -91,6 +97,9 @@ Product.hasMany(Faq, { foreignKey: 'product_id', as: 'faqs' });
 Faq.belongsTo(Product, { foreignKey: 'product_id', as: 'product' });
 User.hasMany(WishlistItem, { foreignKey: 'user_id', as: 'wishlist' });
 WishlistItem.belongsTo(Product, { foreignKey: 'product_id', as: 'product' });
+StockAlert.belongsTo(Variant, { foreignKey: 'variant_id', as: 'variant' });
+StockAlert.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
+PointsEntry.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
 Coupon.hasMany(CouponRedemption, { foreignKey: 'coupon_id', as: 'redemptions' });
 
 export { sequelize };

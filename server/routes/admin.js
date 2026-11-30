@@ -26,6 +26,9 @@ import { available, resetPopularityCache } from '../services/catalogue.js';
 import { adminListReviews, decideReview, pendingReviewCount, REVIEW_STATUSES } from '../services/reviews.js';
 import { adminFaqs, createFaq, updateFaq, deleteFaq } from '../services/faqs.js';
 import { customerCode, parseCustomerCode } from '../lib/customerCode.js';
+import { overview, customersWithStats, customersCsv, SEGMENTS } from '../services/analytics.js';
+import * as rewards from '../services/rewards.js';
+
 
 const r = Router();
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -52,6 +55,7 @@ r.get('/summary', wrap(async (_req, res) => {
     Lead.count({ where: { status: 'new' } }),
   ]);
   const pendingReviews = await pendingReviewCount();
+  const shippingExceptions = await Shipment.count({ where: { status: 'undelivered', provider: 'shiprocket' } });
   const settings = await getSettings();
   const deliveryIssues = await Order.count({ where: { status: { [Op.in]: ['shipped', 'out_for_delivery'] } }, include: [{ model: Shipment, as: 'shipments', where: { status: 'undelivered' }, required: true }], distinct: true });
   res.json({
@@ -64,6 +68,7 @@ r.get('/summary', wrap(async (_req, res) => {
     openReturns,
     newLeads,
     pendingReviews,
+    shippingExceptions,
     integrations: {
       razorpay: config.razorpay.enabled,
       razorpayWebhook: Boolean(config.razorpay.webhookSecret),
@@ -343,6 +348,7 @@ const productSchema = z
     ingredients: z.string().trim().max(2000).optional().nullable(),
     storageInstructions: z.string().trim().max(1000).optional().nullable(),
     shelfLifeDays: z.coerce.number().int().min(1).max(3650).optional().nullable(),
+    reorderDays: z.coerce.number().int().min(7).max(365).optional().nullable(),
     countryOfOrigin: z.string().trim().max(60).default('India'),
     hsnCode: z.string().trim().regex(/^(\d{4,8})?$/, 'HSN code is 4–8 digits').optional().nullable(),
     gstRateBp: z.coerce.number().int().refine((n) => [0, 500, 1200, 1800, 2800].includes(n), 'GST rate must be 0, 5, 12, 18 or 28%'),
@@ -358,7 +364,7 @@ const productSchema = z
 const productRow = (b) => ({
   category_id: b.categoryId, name: b.name, name_hi: b.nameHi || null, slug: b.slug, subtitle: b.subtitle || null,
   short_description: b.shortDescription || null, color: b.color || null, description: b.description || null, highlights: b.highlights,
-  ingredients: b.ingredients || null, storage_instructions: b.storageInstructions || null, shelf_life_days: b.shelfLifeDays || null,
+  ingredients: b.ingredients || null, storage_instructions: b.storageInstructions || null, shelf_life_days: b.shelfLifeDays || null, reorder_days: b.reorderDays || null,
   country_of_origin: b.countryOfOrigin, hsn_code: b.hsnCode || null, gst_rate_bp: b.gstRateBp, seo_title: b.seoTitle || null,
   seo_description: b.seoDescription || null, is_active: b.isActive, is_featured: b.isFeatured, sort_order: b.sortOrder,
 });
@@ -372,7 +378,7 @@ function adminProduct(p) {
   return {
     id: p.id, categoryId: p.category_id, name: p.name, nameHi: p.name_hi, slug: p.slug, subtitle: p.subtitle,
     shortDescription: p.short_description, color: p.color, description: p.description, highlights: p.highlights || [], ingredients: p.ingredients,
-    storageInstructions: p.storage_instructions, shelfLifeDays: p.shelf_life_days, countryOfOrigin: p.country_of_origin,
+    storageInstructions: p.storage_instructions, shelfLifeDays: p.shelf_life_days, reorderDays: p.reorder_days, countryOfOrigin: p.country_of_origin,
     hsnCode: p.hsn_code, gstRateBp: p.gst_rate_bp, seoTitle: p.seo_title, seoDescription: p.seo_description,
     isActive: p.is_active, isFeatured: p.is_featured, sortOrder: p.sort_order,
     images: (p.images || []).sort((a, b) => a.sort_order - b.sort_order).map((i) => ({ id: i.id, path: i.path, alt: i.alt })),
@@ -606,21 +612,18 @@ r.delete('/faqs/:id', owner, validate({ params: z.object({ id: v.id }) }), wrap(
 
 // ---- Customers -----------------------------------------------------------------------------------
 
-r.get('/customers', owner, validate({ query: z.object({ q: z.string().trim().max(80).optional(), page: z.coerce.number().int().min(1).default(1) }) }), wrap(async (req, res) => {
-  const { q, page } = req.validQuery;
-  const where = { role: 'customer', deleted_at: null };
-  if (q) {
-    const like = { [Op.like]: `%${q.replace(/[%_\\]/g, (m) => `\\${m}`)}%` };
-    const byCode = parseCustomerCode(q);
-    where[Op.or] = [{ name: like }, { email: like }, { phone: like }, ...(byCode ? [{ id: byCode }] : [])];
+r.get('/customers', owner, validate({ query: z.object({ q: z.string().trim().max(80).optional(), page: z.coerce.number().int().min(1).default(1), segment: z.enum(Object.keys(SEGMENTS)).default('all'), format: z.enum(['json', 'csv']).default('json') }) }), wrap(async (req, res) => {
+  const { q, page, segment, format } = req.validQuery;
+  const byCode = q ? parseCustomerCode(q) : null;
+  let rows = await customersWithStats({ segment, q: byCode ? undefined : q });
+  if (byCode) rows = rows.filter((r) => r.id === byCode);
+  if (format === 'csv') {
+    await audit(req, 'customers.export', { entityType: 'user', after: { segment, count: rows.length } });
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="parosa-customers-${segment}-${new Date().toISOString().slice(0, 10)}.csv"`);
+    return res.send(customersCsv(rows));
   }
-  const { rows, count } = await User.findAndCountAll({ where, order: [['created_at', 'DESC']], limit: 30, offset: (page - 1) * 30 });
-  const ids = rows.map((u) => u.id);
-  const stats = ids.length
-    ? await Order.findAll({ attributes: ['user_id', [fn('COUNT', col('id')), 'n'], [fn('SUM', col('grand_total_paise')), 'total']], where: { user_id: ids, status: { [Op.notIn]: ['pending_payment', 'payment_failed', 'cancelled'] } }, group: ['user_id'], raw: true })
-    : [];
-  const byUser = new Map(stats.map((s) => [s.user_id, s]));
-  res.json({ total: count, page, customers: rows.map((u) => ({ id: u.id, customerCode: customerCode(u.id), name: u.name, email: u.email, phone: u.phone, status: u.status, codBlocked: u.cod_blocked, rtoCount: u.rto_count, createdAt: u.created_at, orders: Number(byUser.get(u.id)?.n || 0), spentPaise: Number(byUser.get(u.id)?.total || 0) })) });
+  res.json({ total: rows.length, page, segments: SEGMENTS, customers: rows.slice((page - 1) * 30, page * 30) });
 }));
 
 r.get('/customers/:id', owner, validate({ params: z.object({ id: v.id }) }), wrap(async (req, res) => {
@@ -631,6 +634,7 @@ r.get('/customers/:id', owner, validate({ params: z.object({ id: v.id }) }), wra
     Order.findAll({ where: { user_id: u.id }, order: [['created_at', 'DESC']], limit: 50 }),
   ]);
   res.json({
+    points: (await getSettings()).rewards.enabled ? { balance: await rewards.balance(u.id), history: await rewards.history(u.id, { limit: 20 }), referralCode: rewards.referralCode(u.id) } : null,
     customer: { id: u.id, customerCode: customerCode(u.id), name: u.name, email: u.email, phone: u.phone, emailVerified: Boolean(u.email_verified_at), phoneVerified: Boolean(u.phone_verified_at), status: u.status, codBlocked: u.cod_blocked, rtoCount: u.rto_count, createdAt: u.created_at, lastLoginAt: u.last_login_at },
     addresses: addresses.map((a) => ({ id: a.id, text: `${a.full_name}, ${a.line1}, ${a.city} ${a.pincode}`, isDefault: a.is_default })),
     orders: userOrders.map((o) => ({ orderNumber: o.order_number, status: o.status, statusLabel: STATUS_LABELS[o.status], grandTotalPaise: o.grand_total_paise, paymentMethod: o.payment_method, createdAt: o.created_at })),
@@ -646,11 +650,52 @@ r.patch('/customers/:id', owner, validate({ params: z.object({ id: v.id }), body
   res.json({ ok: true });
 }));
 
+r.post('/customers/:id/points', owner, validate({ params: z.object({ id: v.id }), body: z.object({ points: z.coerce.number().int().min(-100000).max(100000).refine((n) => n !== 0, 'Enter points to add or remove'), note: z.string().trim().min(3).max(200) }).strict() }), wrap(async (req, res) => {
+  const u = await User.findByPk(req.params.id);
+  if (!u || u.role !== 'customer') throw notFound();
+  if (req.body.points < 0 && (await rewards.balance(u.id)) + req.body.points < 0) throw badRequest('That would take the balance below zero.');
+  await rewards.adjustPoints(u.id, req.body.points, req.body.note);
+  await audit(req, 'customer.points', { entityType: 'user', entityId: u.id, after: req.body });
+  res.json({ balance: await rewards.balance(u.id) });
+}));
+
+// ---- Analytics ------------------------------------------------------------------------------------
+
+r.get('/analytics', owner, validate({ query: z.object({ days: z.coerce.number().int().refine((d) => [7, 30, 90, 365].includes(d)).default(30) }) }), wrap(async (req, res) => {
+  res.json(await overview({ days: req.validQuery.days }));
+}));
+
+// ---- Shipping exceptions, return pickups, manifests -------------------------------------------------
+
+r.get('/shipping/exceptions', wrap(async (_req, res) => res.json({ shipments: await shipping.listExceptions(), shiprocket: config.shiprocket.enabled })));
+r.get('/shipping/pickups', wrap(async (_req, res) => res.json({ shipments: await shipping.pendingPickups(), shiprocket: config.shiprocket.enabled })));
+
+r.post('/shipments/:id/ndr', validate({ params: z.object({ id: v.id }), body: z.object({ action: z.enum(['reattempt', 'return']), comments: z.string().trim().max(200).optional() }).strict() }), wrap(async (req, res) => {
+  await shipping.ndrAction(req.params.id, req.body);
+  await audit(req, `shipment.ndr.${req.body.action}`, { entityType: 'shipment', entityId: req.params.id, after: req.body });
+  res.json({ ok: true });
+}));
+
+r.post('/shipping/manifest', validate({ body: z.object({ shipmentIds: z.array(v.id).min(1).max(100) }).strict() }), wrap(async (req, res) => {
+  const out = await shipping.generateManifest(req.body.shipmentIds);
+  await audit(req, 'shipment.manifest', { entityType: 'shipment', after: { count: req.body.shipmentIds.length } });
+  res.json(out);
+}));
+
+r.post('/returns/:id/pickup', validate({ params: z.object({ id: v.id }) }), wrap(async (req, res) => {
+  const rr = await ReturnRequest.findByPk(req.params.id);
+  if (!rr) throw notFound();
+  if (rr.status === 'rejected') throw badRequest('This return was rejected.');
+  const shipment = await shipping.createReturnPickup(rr, req.user.id);
+  await audit(req, 'return.pickup', { entityType: 'return_request', entityId: rr.id, after: { shipmentId: shipment.id } });
+  res.status(201).json({ shipmentId: shipment.id, awb: shipment.awb });
+}));
+
 // ---- Settings (incl. COD rules) --------------------------------------------------------------------
 
 r.get('/settings', owner, wrap(async (_req, res) => res.json({ settings: await getSettings({ fresh: true }), states: v.INDIAN_STATES })));
 
-r.put('/settings/:group', owner, validate({ params: z.object({ group: z.enum(['store', 'shipping', 'cod', 'orders', 'notifications', 'organic']) }) }), wrap(async (req, res) => {
+r.put('/settings/:group', owner, validate({ params: z.object({ group: z.enum(['store', 'shipping', 'cod', 'orders', 'notifications', 'organic', 'reminders', 'rewards']) }) }), wrap(async (req, res) => {
   const { before, after } = await updateSettingGroup(req.params.group, req.body, req.user.id);
   await audit(req, `settings.${req.params.group}`, { entityType: 'settings', entityId: req.params.group, before, after });
   res.json({ settings: await getSettings({ fresh: true }) });

@@ -3,7 +3,8 @@
 import config from '../config.js';
 import { capture } from './outbox.js';
 
-export const whatsappAvailable = () => config.whatsapp.enabled || !config.isProd;
+// "WhatsApp" in the login screen means "a code to your mobile": WhatsApp, or SMS when set up.
+export const whatsappAvailable = () => config.whatsapp.enabled || Boolean(config.sms?.authKey && config.sms?.otpTemplateId) || !config.isProd;
 
 async function post(body) {
   const url = `https://graph.facebook.com/${config.whatsapp.apiVersion}/${config.whatsapp.phoneNumberId}/messages`;

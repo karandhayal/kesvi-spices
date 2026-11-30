@@ -118,6 +118,7 @@ export default function OrderDetail() {
               {[
                 ['Items', o.totals.itemsSubtotalPaise],
                 o.totals.discountPaise ? [`Discount${o.couponCode ? ` (${o.couponCode})` : ''}`, -o.totals.discountPaise] : null,
+                o.totals.pointsDiscountPaise ? [`Points (${o.totals.pointsRedeemed})`, -o.totals.pointsDiscountPaise] : null,
                 ['Delivery', o.totals.shippingFeePaise],
                 o.totals.codFeePaise ? ['COD fee', o.totals.codFeePaise] : null,
               ].filter(Boolean).map(([k, v]) => (

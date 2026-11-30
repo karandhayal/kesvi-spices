@@ -9,6 +9,7 @@ import { hmac, otpCode, randomToken, safeEqual } from '../lib/crypto.js';
 import { badRequest, forbidden, tooMany, unauthorized } from '../lib/errors.js';
 import { sendMail } from '../lib/mailer.js';
 import { sendWhatsappOtp } from '../lib/whatsapp.js';
+import { sendSmsOtp, smsAvailable } from '../lib/sms.js';
 import logger from '../lib/logger.js';
 
 export const OTP_TTL_MS = 10 * 60 * 1000;
@@ -72,13 +73,18 @@ export async function requestOtp({ channel, destination, purpose = 'login', ip }
         html: otpEmailHtml(code),
       });
     } else {
-      await sendWhatsappOtp(destination, code);
+      // Mobile code: WhatsApp when set up, SMS when set up; at least one must reach the phone.
+      const tries = [];
+      if (config.whatsapp.enabled || (!config.isProd && !smsAvailable())) tries.push(sendWhatsappOtp(destination, code));
+      if (smsAvailable()) tries.push(sendSmsOtp(destination, code));
+      const results = await Promise.allSettled(tries);
+      if (!results.some((r) => r.status === 'fulfilled')) throw results.find((r) => r.status === 'rejected')?.reason || new Error('No mobile channel configured');
     }
   } catch (err) {
     logger.error({ err: err.message, channel }, 'OTP delivery failed');
     throw badRequest(
       channel === 'whatsapp'
-        ? 'We could not send a WhatsApp message to this number. Check the number or use email instead.'
+        ? 'We could not send a code to this number. Check the number or use email instead.'
         : 'We could not send the email. Check the address and try again.',
     );
   }

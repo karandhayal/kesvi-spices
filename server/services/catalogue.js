@@ -206,3 +206,20 @@ export async function sitemapEntries() {
     products: products.map((p) => ({ slug: p.slug, updatedAt: p.updated_at })),
   };
 }
+
+/**
+ * "Often bought together": products most often in the same order as this one. While order
+ * history is thin, completes the basket with popular picks from the other shelves.
+ */
+export async function boughtTogether(product, limit = 3) {
+  const { boughtTogetherIds } = await import('./analytics.js');
+  const ids = await boughtTogetherIds(product.id, limit);
+  const all = await listProducts({ sort: 'popular' });
+  const byId = new Map(all.map((p) => [p.id, p]));
+  const picks = ids.map((id) => byId.get(id)).filter((p) => p?.inStock);
+  for (const p of all) {
+    if (picks.length >= limit) break;
+    if (p.id !== product.id && p.inStock && p.category?.slug !== product.category?.slug && !picks.some((x) => x.id === p.id || x.category?.slug === p.category?.slug)) picks.push(p);
+  }
+  return { products: picks.slice(0, limit), fromOrders: ids.length > 0 };
+}

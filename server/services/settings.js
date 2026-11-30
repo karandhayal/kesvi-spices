@@ -63,6 +63,29 @@ export const settingSchemas = {
       adminAlertEmail: z.string().trim().max(190),
     })
     .strict(),
+  reminders: z
+    .object({
+      cartEnabled: z.boolean(),
+      cartDelayHours: z.coerce.number().int().min(1).max(72),
+      backInStockEnabled: z.boolean(),
+      reviewRequestEnabled: z.boolean(),
+      reviewRequestDays: z.coerce.number().int().min(1).max(30),
+      reorderEnabled: z.boolean(),
+    })
+    .strict(),
+  rewards: z
+    .object({
+      enabled: z.boolean(),
+      pointsPer100Rupees: z.coerce.number().int().min(0).max(100),
+      pointValuePaise: z.coerce.number().int().min(1).max(10000),
+      minRedeemPoints: z.coerce.number().int().min(0).max(100000),
+      maxRedeemPercent: z.coerce.number().int().min(1).max(100),
+      expiryDays: z.coerce.number().int().min(0).max(3650),
+      referralEnabled: z.boolean(),
+      referrerPoints: z.coerce.number().int().min(0).max(100000),
+      refereePoints: z.coerce.number().int().min(0).max(100000),
+    })
+    .strict(),
   organic: z
     .object({
       waitlistOpen: z.boolean(),
@@ -112,6 +135,12 @@ export const settingDefaults = {
   orders: { paymentTimeoutMinutes: 30, returnWindowDays: 3, autoConfirmPrepaid: true },
   notifications: { emailEnabled: true, whatsappEnabled: true, adminAlertEmail: '' },
   organic: { waitlistOpen: false, harvestLabel: '', totalSlots: 0 },
+  reminders: { cartEnabled: true, cartDelayHours: 4, backInStockEnabled: true, reviewRequestEnabled: true, reviewRequestDays: 3, reorderEnabled: true },
+  // Off until the owner sets the rules in Admin > Settings > Rewards.
+  rewards: {
+    enabled: false, pointsPer100Rupees: 1, pointValuePaise: 100, minRedeemPoints: 50, maxRedeemPercent: 20, expiryDays: 365,
+    referralEnabled: false, referrerPoints: 0, refereePoints: 0,
+  },
 };
 
 let cache = null;
@@ -162,5 +191,8 @@ export async function publicSettings() {
     cod: { enabled: s.cod.enabled, minOrderPaise: s.cod.minOrderPaise, maxOrderPaise: s.cod.maxOrderPaise, feePaise: s.cod.feePaise },
     orders: { returnWindowDays: s.orders.returnWindowDays },
     organic: s.organic,
+    rewards: s.rewards.enabled
+      ? { enabled: true, pointsPer100Rupees: s.rewards.pointsPer100Rupees, pointValuePaise: s.rewards.pointValuePaise, minRedeemPoints: s.rewards.minRedeemPoints, maxRedeemPercent: s.rewards.maxRedeemPercent, referralEnabled: s.rewards.referralEnabled, refereePoints: s.rewards.refereePoints }
+      : { enabled: false },
   };
 }

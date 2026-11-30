@@ -371,6 +371,15 @@ export async function processTrackingPayload(payload, source = 'webhook') {
   if (!awb) return { ignored: 'no awb' };
   const shipment = await Shipment.findOne({ where: { awb } });
   if (!shipment) return { ignored: 'unknown awb' };
+  // A return pickup we booked: track it on its own row; it never moves the original order.
+  if (shipment.provider === 'shiprocket-return') {
+    const st = normaliseStatus(payload.shipment_status) || normaliseStatus(payload.current_status);
+    for (const scan of Array.isArray(payload.scans) ? payload.scans : []) {
+      await recordEvent(shipment, { status: normaliseStatus(scan['sr-status-label']) || 'in_transit', rawStatus: scan['sr-status-label'] || scan.activity, location: scan.location, description: scan.activity, occurredAt: scan.date ? new Date(String(scan.date).replace(' ', 'T') + '+05:30') : new Date(), source });
+    }
+    if (st) await shipment.update({ status: st, last_synced_at: new Date(), ...(st === 'delivered' ? { delivered_at: new Date() } : {}) });
+    return { returnShipment: true, status: st };
+  }
   if (payload.is_return === 1 || payload.is_return === true) return { ignored: 'reverse shipment' };
 
   const scans = Array.isArray(payload.scans) ? payload.scans : [];
@@ -448,4 +457,117 @@ export async function manualShipmentUpdate(shipmentId, { status, location, note 
   await recordEvent(shipment, { status, rawStatus: SHIPMENT_STATUS_LABELS[status], location, description: note, occurredAt: new Date(), source: 'manual' });
   await applyShipmentStatus(shipment, status, { actor: 'admin', actorUserId, note });
   return shipment.reload();
+}
+
+// ---- Exceptions: failed deliveries (NDR), returns to us (RTO), return pickups, manifests -------
+// Endpoint names follow Shiprocket's API documentation (apidocs.shiprocket.in). VERIFY each one
+// against the docs with a live API user before relying on it; any error is shown to the admin with
+// the Shiprocket panel as the fallback, and nothing in the order changes when a call fails.
+export const SHIPROCKET_EXCEPTION_ENDPOINTS = {
+  ndrAction: (awb) => `/ndr/${encodeURIComponent(awb)}/action`, // POST { action: 're-attempt' | 'return', comments }
+  returnOrder: '/orders/create/return', // POST return order (pickup from the customer)
+  manifestGenerate: '/manifests/generate', // POST { shipment_id: [..] }
+};
+
+const EXCEPTION_STATUSES = ['undelivered', 'rto_initiated', 'rto_delivered', 'lost'];
+
+/** Shipments that need a person: delivery failed, coming back, or lost. Newest first. */
+export async function listExceptions() {
+  const rows = await Shipment.findAll({
+    where: { status: { [Op.in]: EXCEPTION_STATUSES }, provider: { [Op.ne]: 'shiprocket-return' } },
+    include: [
+      { model: Order, as: 'order', attributes: ['id', 'order_number', 'status', 'payment_method', 'grand_total_paise', 'ship_name', 'ship_phone', 'ship_city', 'ship_pincode'] },
+      { model: ShipmentEvent, as: 'events', separate: true, order: [['occurred_at', 'DESC']], limit: 1 },
+    ],
+    order: [['updated_at', 'DESC']],
+    limit: 200,
+  });
+  return rows.map((s) => ({
+    id: s.id,
+    awb: s.awb,
+    courier: s.courier_name,
+    provider: s.provider,
+    status: s.status,
+    statusLabel: SHIPMENT_STATUS_LABELS[s.status] || s.status,
+    lastEvent: s.events?.[0] ? { description: s.events[0].description || s.events[0].raw_status, location: s.events[0].location, at: s.events[0].occurred_at } : null,
+    updatedAt: s.updated_at,
+    order: s.order && { number: s.order.order_number, status: s.order.status, paymentMethod: s.order.payment_method, totalPaise: s.order.grand_total_paise, name: s.order.ship_name, phone: s.order.ship_phone, city: s.order.ship_city, pincode: s.order.ship_pincode },
+  }));
+}
+
+/** Ask the courier to try again, or to bring the parcel back. */
+export async function ndrAction(shipmentId, { action, comments }) {
+  if (!config.shiprocket.enabled) throw badRequest('Shiprocket is not connected. Take this action in your courier panel.');
+  const s = await Shipment.findByPk(shipmentId);
+  if (!s?.awb || s.provider !== 'shiprocket') throw badRequest('This shipment was not booked through Shiprocket.');
+  if (s.status !== 'undelivered') throw conflict('Only a failed delivery can be re-attempted or returned.');
+  await sr('POST', SHIPROCKET_EXCEPTION_ENDPOINTS.ndrAction(s.awb), { action: action === 'return' ? 'return' : 're-attempt', comments: (comments || (action === 'return' ? 'Return to origin' : 'Please re-attempt delivery')).slice(0, 200) });
+  await recordEvent(s, { status: s.status, rawStatus: action === 'return' ? 'RTO REQUESTED' : 'REATTEMPT REQUESTED', description: action === 'return' ? 'Seller asked the courier to return the parcel' : 'Seller asked the courier to try again', occurredAt: new Date(), source: 'admin' });
+  return { ok: true };
+}
+
+/** Courier pickup from the customer for an approved return. Stored as a separate return shipment. */
+export async function createReturnPickup(returnRequest, actorUserId) {
+  if (!config.shiprocket.enabled) throw badRequest('Shiprocket is not connected. Arrange the pickup in your courier panel.');
+  const settings = await getSettings();
+  const order = await Order.findByPk(returnRequest.order_id, { include: [{ model: User, as: 'user' }] });
+  const existing = await Shipment.findOne({ where: { order_id: order.id, provider: 'shiprocket-return', status: { [Op.ne]: 'cancelled' } } });
+  if (existing) throw conflict('A return pickup already exists for this order.');
+  const items = returnRequest.items || [];
+  const subTotal = items.reduce((s, i) => s + i.unitPaise * i.quantity, 0);
+  const pkg = { lengthCm: 20, breadthCm: 15, heightCm: 10, weightGrams: 1000 };
+  const st = settings.store;
+  const payload = {
+    order_id: `${order.order_number}-R${returnRequest.id}`,
+    order_date: srDate(new Date()),
+    pickup_customer_name: order.ship_name,
+    pickup_address: [order.ship_line1, order.ship_line2, order.ship_landmark].filter(Boolean).join(', '),
+    pickup_city: order.ship_city,
+    pickup_state: order.ship_state,
+    pickup_country: 'India',
+    pickup_pincode: order.ship_pincode,
+    pickup_email: order.contact_email || order.user?.email || st.supportEmail,
+    pickup_phone: order.ship_phone.replace(/^\+91/, ''),
+    shipping_customer_name: st.legalName || st.brandName,
+    shipping_address: st.addressLine,
+    shipping_city: st.city,
+    shipping_state: st.state,
+    shipping_country: 'India',
+    shipping_pincode: st.pincode,
+    shipping_phone: (st.supportPhone || '').replace(/\D/g, '').slice(-10),
+    order_items: items.map((i) => ({ name: `${i.name} ${i.variantLabel}`.slice(0, 100), sku: String(i.orderItemId), units: i.quantity, selling_price: (i.unitPaise / 100).toFixed(2) })),
+    payment_method: 'Prepaid',
+    sub_total: (subTotal / 100).toFixed(2),
+    length: pkg.lengthCm, breadth: pkg.breadthCm, height: pkg.heightCm, weight: (pkg.weightGrams / 1000).toFixed(3),
+  };
+  if (!st.addressLine || !st.pincode) throw badRequest('Add your business address and PIN code in Admin › Settings first; the courier brings the return there.');
+  const created = await sr('POST', SHIPROCKET_EXCEPTION_ENDPOINTS.returnOrder, payload);
+  const shipment = await Shipment.create({
+    order_id: order.id, provider: 'shiprocket-return', provider_order_id: String(created.order_id || ''), provider_shipment_id: String(created.shipment_id || ''),
+    awb: created.awb_code || null, status: 'created', weight_grams: pkg.weightGrams, length_cm: pkg.lengthCm, breadth_cm: pkg.breadthCm, height_cm: pkg.heightCm,
+  });
+  logger.info({ order: order.order_number, actorUserId }, 'return pickup created');
+  return shipment;
+}
+
+/** One manifest (handover sheet) for the given shipments, for the courier at pickup. */
+export async function generateManifest(shipmentIds) {
+  if (!config.shiprocket.enabled) throw badRequest('Shiprocket is not connected.');
+  const rows = await Shipment.findAll({ where: { id: shipmentIds, provider: 'shiprocket' } });
+  const ids = rows.map((s) => Number(s.provider_shipment_id)).filter(Boolean);
+  if (!ids.length) throw badRequest('Select shipments booked through Shiprocket.');
+  const data = await sr('POST', SHIPROCKET_EXCEPTION_ENDPOINTS.manifestGenerate, { shipment_id: ids });
+  const url = data.manifest_url || data.manifestUrl || null;
+  if (url) await Shipment.update({ manifest_url: url }, { where: { id: rows.map((s) => s.id) } });
+  return { url };
+}
+
+/** Shipments booked today or waiting for pickup: what goes on today's manifest. */
+export async function pendingPickups() {
+  const rows = await Shipment.findAll({
+    where: { provider: 'shiprocket', status: { [Op.in]: ['awb_assigned', 'pickup_scheduled'] } },
+    include: [{ model: Order, as: 'order', attributes: ['order_number', 'ship_name', 'ship_city'] }],
+    order: [['created_at', 'ASC']],
+  });
+  return rows.map((s) => ({ id: s.id, awb: s.awb, courier: s.courier_name, status: s.status, statusLabel: SHIPMENT_STATUS_LABELS[s.status], labelUrl: s.label_url, manifestUrl: s.manifest_url, order: s.order && { number: s.order.order_number, name: s.order.ship_name, city: s.order.ship_city } }));
 }

@@ -5,7 +5,7 @@ import { noindex } from '../../lib/seo.js';
 import { rupees, date, dateTime } from '../../lib/format.js';
 import { useToast } from '../../components/toast.jsx';
 import {
-  useAdmin, useApi, useAction, PageHeader, Section, Loading, ErrorNote, Empty, Table, Tr, th, td, StatusBadge, Toggle, Confirm, dl, phone,
+  useAdmin, useApi, useAction, PageHeader, Section, Loading, ErrorNote, Empty, Table, Tr, th, td, StatusBadge, Toggle, Confirm, dl, phone, Btn, inputCls,
 } from '../../components/admin/kit.jsx';
 
 export const meta = () => noindex('Customer · Admin');
@@ -17,6 +17,7 @@ export default function Customer() {
   const { data, error, reload } = useApi(isOwner ? `/admin/customers/${id}` : null);
   const { busy, run } = useAction(toast);
   const [confirm, setConfirm] = useState(null);
+  const [pts, setPts] = useState({ points: '', note: '' });
   if (!isOwner) return <p>Only the owner can see customer records.</p>;
   if (error) return <><PageHeader title="Customer" back={{ to: '/admin/customers', label: 'Customers' }} /><ErrorNote error={error} onRetry={reload} /></>;
   if (!data) return <Loading />;
@@ -26,7 +27,7 @@ export default function Customer() {
 
   return (
     <>
-      <PageHeader title={c.name || c.email || phone(c.phone)} back={{ to: '/admin/customers', label: 'Customers' }} sub={`Customer since ${date(c.createdAt)}${c.lastLoginAt ? ` · last login ${dateTime(c.lastLoginAt)}` : ''}`} />
+      <PageHeader title={c.name || c.email || phone(c.phone)} back={{ to: '/admin/customers', label: 'Customers' }} sub={`${c.customerCode} · Customer since ${date(c.createdAt)}${c.lastLoginAt ? ` · last login ${dateTime(c.lastLoginAt)}` : ''}`} />
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1.6fr)_minmax(18rem,1fr)]">
         <Section title={`Orders · ${data.orders.length} · ${rupees(spent)} spent`}>
           {data.orders.length === 0 ? <Empty>No orders yet.</Empty> : (
@@ -61,6 +62,25 @@ export default function Customer() {
               <ul className="space-y-2 text-[0.9375rem]">{data.addresses.map((a) => <li key={a.id}>{a.text}{a.isDefault && <span className="text-[0.8125rem] text-slate"> · default</span>}</li>)}</ul>
             )}
           </Section>
+          {data.points && (
+            <Section title={`Points · ${data.points.balance}`}>
+              <p className="text-[0.875rem] text-slate">Referral code <span className="font-mono font-semibold text-neel">{data.points.referralCode}</span></p>
+              {data.points.history.length > 0 && (
+                <ul className="mt-2 space-y-1 text-[0.875rem]">
+                  {data.points.history.slice(0, 8).map((h) => (
+                    <li key={h.id} className="flex justify-between gap-3"><span className="truncate">{h.note || h.kind} <span className="text-slate">· {date(h.createdAt)}</span></span><span className={`tnum font-semibold ${h.points > 0 ? 'text-dhania' : ''}`}>{h.points > 0 ? '+' : ''}{h.points}</span></li>
+                  ))}
+                </ul>
+              )}
+              <form className="mt-3 grid gap-2" onSubmit={(e) => { e.preventDefault(); run('pts', () => api(`/admin/customers/${c.id}/points`, { method: 'POST', body: { points: Number(pts.points), note: pts.note } }), { success: 'Points updated.', onDone: () => { setPts({ points: '', note: '' }); reload(); } }); }}>
+                <div className="flex gap-2">
+                  <input aria-label="Points to add (use minus to remove)" className={`${inputCls} w-28`} inputMode="numeric" placeholder="+50 / -20" value={pts.points} onChange={(e) => setPts({ ...pts, points: e.target.value })} />
+                  <input aria-label="Reason" className={`${inputCls} flex-1`} placeholder="Reason, e.g. late delivery" value={pts.note} onChange={(e) => setPts({ ...pts, note: e.target.value })} maxLength={200} />
+                </div>
+                <Btn type="submit" size="sm" busy={busy === 'pts'} disabled={!pts.points || pts.note.trim().length < 3}>Adjust points</Btn>
+              </form>
+            </Section>
+          )}
           <Section title="Restrictions">
             <div className="space-y-2">
               <Toggle label="Block cash on delivery" hint={`They can still pay online. Turned on automatically after repeated refused parcels.`} checked={c.codBlocked} disabled={busy === 'patch'} onChange={(x) => patch({ codBlocked: x }, x ? 'COD blocked for this customer.' : 'COD allowed again.')} />

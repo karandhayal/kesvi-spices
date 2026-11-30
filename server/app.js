@@ -123,6 +123,15 @@ export async function createApp({ build, viteDevServer, ssr = true } = {}) {
     }
   });
 
+  // Referral links: remember ?ref=CODE for 30 days; it is applied when that visitor first signs up.
+  app.use((req, res, next) => {
+    const ref = typeof req.query?.ref === 'string' ? req.query.ref.trim().toUpperCase() : '';
+    if (/^P[0-9A-Z]{4,8}$/.test(ref) && req.method === 'GET' && !req.path.startsWith('/api')) {
+      res.cookie('parosa_ref', ref, { httpOnly: true, sameSite: 'lax', secure: config.isProd, maxAge: 30 * 86400e3, path: '/' });
+    }
+    next();
+  });
+
   // Canonical host + legacy redirects.
   app.use((req, res, next) => {
     if (req.method !== 'GET') return next();

@@ -2,6 +2,7 @@
 // the move is allowed for that actor and records it in order_status_history.
 import { OrderStatusHistory } from '../models/index.js';
 import { conflict } from '../lib/errors.js';
+import { onOrderTransition } from './rewards.js';
 
 export const STATUS_LABELS = {
   pending_payment: 'Payment pending',
@@ -65,5 +66,6 @@ export async function transition(order, to, { actor, actorUserId = null, note = 
     { order_id: order.id, from_status: from, to_status: to, actor_type: force ? `${actor}:override` : actor, actor_user_id: actorUserId, note },
     { transaction },
   );
+  await onOrderTransition(order, to, transaction); // points: earn on delivery, give back on cancel
   return order;
 }

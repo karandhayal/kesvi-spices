@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { noindex } from '../../lib/seo.js';
 import { rupees, dateTime } from '../../lib/format.js';
-import { useAdmin, useApi, PageHeader, TabLinks, Loading, ErrorNote, Empty, Table, Tr, th, td, Btn } from '../../components/admin/kit.jsx';
+import { api } from '../../lib/api.js';
+import { useToast } from '../../components/toast.jsx';
+import { useAdmin, useApi, useAction, PageHeader, TabLinks, Loading, ErrorNote, Empty, Table, Tr, th, td, Btn } from '../../components/admin/kit.jsx';
 import { ReturnDecision } from '../../components/admin/ReturnDecision.jsx';
 
 export const meta = () => noindex('Returns · Admin');
@@ -15,6 +17,10 @@ export default function Returns() {
   const status = params.get('status') || 'requested';
   const { data, error, reload } = useApi(`/admin/returns?status=${status}`);
   const [deciding, setDeciding] = useState(null);
+  const { toast } = useToast();
+  const { busy, run } = useAction(toast);
+  // Shiprocket collects the parcel from the customer and brings it to your pickup address.
+  const pickup = (r) => run(`pk-${r.id}`, () => api(`/admin/returns/${r.id}/pickup`, { method: 'POST' }), { success: 'Return pickup booked with Shiprocket.', onDone: reload });
   return (
     <>
       <PageHeader title="Returns" sub="Problems reported by customers after delivery. Open the order to see their photos." />
@@ -48,7 +54,14 @@ export default function Returns() {
                   <div className="tnum text-slate">{rupees(r.items.reduce((s, i) => s + (i.unitPaise || 0) * i.quantity, 0))}</div>
                 </td>
                 <td className={`${td} hidden md:table-cell`}>{r.paymentMethod === 'cod' ? 'Cash on delivery' : 'Online'}</td>
-                {status === 'requested' && isOwner && <td className={`${td} text-right`}><Btn size="sm" tone="primary" onClick={() => setDeciding(r)}>Decide</Btn></td>}
+                {status === 'requested' && isOwner && (
+                  <td className={`${td} text-right`}>
+                    <div className="flex justify-end gap-1">
+                      <Btn size="sm" tone="ghost" busy={busy === `pk-${r.id}`} onClick={() => pickup(r)}>Book pickup</Btn>
+                      <Btn size="sm" tone="primary" onClick={() => setDeciding(r)}>Decide</Btn>
+                    </div>
+                  </td>
+                )}
               </Tr>
             ))}
           </tbody>

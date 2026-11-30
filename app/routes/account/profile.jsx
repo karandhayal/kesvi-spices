@@ -76,9 +76,19 @@ export default function Profile() {
           <ContactVerify channel="whatsapp" initialDestination={me.phoneVerified ? '' : me.phone || ''} onVerified={done('WhatsApp number verified')} onCancel={() => setEditing(null)} />
         </Row>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-2 border-b border-rule py-5 md:grid-cols-[12rem_1fr]">
-          <dt className="font-semibold">Offers</dt>
-          <dd>
+          <dt className="font-semibold">Messages</dt>
+          <dd className="space-y-3">
             <OptIn me={me} setMe={setMe} onApiError={onApiError} />
+            <OptIn
+              me={me}
+              setMe={setMe}
+              onApiError={onApiError}
+              field="remindersOptIn"
+              title="Send me reminders"
+              hint="A cart you left, a pack back in stock, a review request, time to restock."
+              onText="Reminders are on."
+              offText="No more reminders. Order updates still come through."
+            />
           </dd>
         </div>
       </dl>
@@ -178,16 +188,19 @@ function NameForm({ me, onDone, onCancel, onApiError }) {
   );
 }
 
-function OptIn({ me, setMe, onApiError }) {
+function OptIn({
+  me, setMe, onApiError, field = 'marketingOptIn', title = 'Tell me about offers and new stock', hint = 'On email and WhatsApp. Order updates come either way.',
+  onText = 'You will hear about offers and new stock.', offText = 'No more offers. Order updates still come through.',
+}) {
   const { toast } = useToast();
   const [busy, setBusy] = useState(false);
   async function toggle() {
     if (busy) return;
     setBusy(true);
     try {
-      const { user } = await api('/me', { method: 'PATCH', body: { marketingOptIn: !me.marketingOptIn } });
+      const { user } = await api('/me', { method: 'PATCH', body: { [field]: !me[field] } });
       setMe(user);
-      toast(user.marketingOptIn ? 'You will hear about offers and new stock.' : 'No more offers. Order updates still come through.');
+      toast(user[field] ? onText : offText);
     } catch (err) {
       if (!onApiError(err)) toast(err.message, { tone: 'error' });
     } finally {
@@ -196,21 +209,21 @@ function OptIn({ me, setMe, onApiError }) {
   }
   return (
     <div className="flex items-start justify-between gap-6">
-      <div id="optin-label">
-        <p>Tell me about offers and new stock</p>
-        <p className="t-meta text-slate">On email and WhatsApp. Order updates come either way.</p>
+      <div id={`${field}-label`}>
+        <p>{title}</p>
+        <p className="t-meta text-slate">{hint}</p>
       </div>
       <button
         type="button"
         role="switch"
-        aria-checked={me.marketingOptIn}
-        aria-labelledby="optin-label"
+        aria-checked={Boolean(me[field])}
+        aria-labelledby={`${field}-label`}
         onClick={toggle}
         disabled={busy}
         className="grid h-11 shrink-0 place-items-center"
       >
-        <span className={`relative block h-7 w-12 rounded-full transition-colors duration-[200ms] ${me.marketingOptIn ? 'bg-neel' : 'bg-slate/45'}`}>
-          <span className={`absolute left-0 top-1 h-5 w-5 rounded-full bg-chuna transition-transform duration-[200ms] ${me.marketingOptIn ? 'translate-x-6' : 'translate-x-1'}`} />
+        <span className={`relative block h-7 w-12 rounded-full transition-colors duration-[200ms] ${me[field] ? 'bg-neel' : 'bg-slate/45'}`}>
+          <span className={`absolute left-0 top-1 h-5 w-5 rounded-full bg-chuna transition-transform duration-[200ms] ${me[field] ? 'translate-x-6' : 'translate-x-1'}`} />
         </span>
       </button>
     </div>
