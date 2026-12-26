@@ -19,8 +19,10 @@ const INTEGRATIONS = [
   { key: 'razorpay', label: 'Razorpay payments', off: 'Online payment is off; only COD works. Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET to the server environment.' },
   { key: 'razorpayWebhook', label: 'Razorpay webhook', off: 'Paid orders can be missed if the buyer closes the tab. In Razorpay → Webhooks, point to /api/webhooks/razorpay and put the secret in RAZORPAY_WEBHOOK_SECRET.' },
   { key: 'email', label: 'Email', off: 'Login codes and order emails are not sent. Set SMTP_HOST, SMTP_USER, SMTP_PASS and MAIL_FROM.' },
-  { key: 'whatsapp', label: 'WhatsApp', off: 'WhatsApp login and updates are off. Needs WHATSAPP_TOKEN and WHATSAPP_PHONE_NUMBER_ID from Meta Business.' },
+  { key: 'whatsapp', label: 'WhatsApp', off: 'WhatsApp login and updates are off. Set FAST2SMS_API_KEY, FAST2SMS_WA_PHONE_NUMBER_ID and FAST2SMS_WA_TEMPLATES.' },
   { key: 'shiprocket', label: 'Shiprocket', off: 'Ship orders by entering the courier and AWB by hand. Set SHIPROCKET_EMAIL and SHIPROCKET_PASSWORD (an API user) to book couriers from here.' },
+  { key: 'metaPixel', label: 'Meta Pixel', off: 'Facebook and Instagram ads cannot see visits or sales. Set META_PIXEL_ID from Meta Events Manager.' },
+  { key: 'metaCapi', label: 'Meta Conversions API', off: 'Sales reach Meta only from the browser, so blocked or closed tabs are missed. Set META_CAPI_TOKEN from Events Manager → Settings.' },
   { key: 'shiprocketWebhook', label: 'Shiprocket tracking webhook', off: 'Tracking updates only when you press Refresh. In Shiprocket → Webhooks, point to /api/webhooks/courier-tracking with the token in SHIPROCKET_WEBHOOK_TOKEN.' },
 ];
 

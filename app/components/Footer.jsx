@@ -17,6 +17,7 @@ export function Footer({ settings }) {
           <h2 className="font-semibold">Shop</h2>
           <ul className="mt-3 space-y-2 text-chuna/85">
             <li><Link className="hover:underline" to="/products">All products</Link></li>
+            <li><Link className="hover:underline" to="/category/combos">Combos</Link></li>
             <li><Link className="hover:underline" to="/category/atta">Atta</Link></li>
             <li><Link className="hover:underline" to="/category/spices">Spices</Link></li>
             <li><Link className="hover:underline" to="/category/mustard-oil">Mustard oil</Link></li>

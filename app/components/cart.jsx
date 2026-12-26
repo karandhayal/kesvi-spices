@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { track, rupeesValue } from '../lib/pixel.js';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Link, useLocation } from 'react-router';
 import { Minus, Plus, Trash2, X } from 'lucide-react';
@@ -40,6 +41,9 @@ export function CartProvider({ children }) {
       try {
         const res = await api('/cart/items', { method: 'POST', body: { variantId, quantity } });
         setCart(res.cart);
+        const line = res.cart?.items?.find((i) => i.variant?.id === variantId);
+        const unit = line?.variant?.pricePaise;
+        track('AddToCart', { content_ids: [String(variantId)], content_type: 'product', currency: 'INR', ...(unit ? { value: rupeesValue(unit * quantity) } : {}) });
         if (fromEl && cartIconRef.current && !reduce) {
           const a = fromEl.getBoundingClientRect();
           const b = cartIconRef.current.getBoundingClientRect();

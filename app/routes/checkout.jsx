@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { track, rupeesValue } from '../lib/pixel.js';
 import { Link, redirect, useNavigate } from 'react-router';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronDown, Lock } from 'lucide-react';
@@ -123,6 +124,18 @@ export default function Checkout() {
 
   const selected = addresses?.find((a) => a.id === addressId);
   const t = quote?.totals;
+  const checkoutTracked = useRef(false);
+  useEffect(() => {
+    if (checkoutTracked.current || !cart?.items?.length) return;
+    checkoutTracked.current = true;
+    track('InitiateCheckout', {
+      content_ids: cart.items.map((i) => String(i.variant?.id)).filter(Boolean),
+      content_type: 'product',
+      num_items: cart.items.reduce((n, i) => n + (i.quantity || 0), 0),
+      currency: 'INR',
+      value: rupeesValue(cart.totals?.grandTotalPaise),
+    });
+  }, [cart]);
   const codOk = quote?.cod?.eligible;
   const needsWhatsapp = quote && !codOk && /verify your mobile/i.test(quote.cod.reason || '');
   const prepaidOff = quote && !quote.onlinePaymentsEnabled && codOk;

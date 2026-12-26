@@ -31,6 +31,7 @@ import { publicSettings, getSettings } from '../services/settings.js';
 import { renderInvoicePdf } from '../services/invoices.js';
 import { createReturnRequest, RETURN_REASONS } from '../services/returns.js';
 import { audit } from '../services/audit.js';
+import { attributionFromRequest } from '../lib/metaCapi.js';
 import { listStores } from '../services/stores.js';
 
 const r = Router();
@@ -522,7 +523,7 @@ r.post('/checkout/quote', checkoutLimiter, requireAuth, validate({ body: checkou
 }));
 
 r.post('/checkout/place-order', checkoutLimiter, requireAuth, validate({ body: checkoutBody }), wrap(async (req, res) => {
-  const { order } = await orders.placeOrder(req.user, { ...req.body, idempotencyKey: req.get('idempotency-key') });
+  const { order } = await orders.placeOrder(req.user, { ...req.body, idempotencyKey: req.get('idempotency-key'), adAttribution: attributionFromRequest(req) });
   const payload = { orderNumber: order.order_number, status: order.status, paymentMethod: order.payment_method };
   if (order.payment_method === 'prepaid' && order.status === 'pending_payment') payload.payment = await orders.startPayment(req.user, order.order_number);
   res.status(201).json(payload);

@@ -7,6 +7,7 @@ import { ProductImage } from './ui.jsx';
 
 const cache = new Map();
 const COPY = {
+  combos: 'Boxes of our staples, priced lower than buying each one.',
   atta: 'Chakki-ground wheat and multigrain flour.',
   spices: 'Single-ingredient powders, stone-ground in small batches.',
   'mustard-oil': 'Kachi ghani, cold-pressed in our own mill.',

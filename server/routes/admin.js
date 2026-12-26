@@ -76,6 +76,8 @@ r.get('/summary', wrap(async (_req, res) => {
       whatsapp: config.whatsapp.enabled,
       shiprocket: config.shiprocket.enabled,
       shiprocketWebhook: Boolean(config.shiprocket.webhookToken),
+      metaPixel: Boolean(config.meta.pixelId),
+      metaCapi: config.meta.capiEnabled,
     },
     setupWarnings: [
       !settings.store.gstin && 'GSTIN is not set (Settings → Business details). Invoices need it.',

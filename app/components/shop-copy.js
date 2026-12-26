@@ -1,6 +1,14 @@
 // Words the shop uses about each category. Every sentence here restates the product
 // data (ingredients, grind, pack sizes); nothing is claimed that is not on the pack.
 export const CATEGORY_COPY = {
+  combos: {
+    hi: 'कॉम्बो',
+    noun: 'boxes',
+    title: 'Combo boxes',
+    intro:
+      'Our staples packed together and priced lower than buying each one: mustard oil with the three everyday spices, or a month of atta, oil and spices for the family.',
+    seo: 'Combo boxes from Parosa: kachi ghani mustard oil with chilli, turmeric and coriander powder, and a monthly family box with chakki atta. Delivered across India.',
+  },
   spices: {
     hi: 'मसाले',
     noun: 'spices',

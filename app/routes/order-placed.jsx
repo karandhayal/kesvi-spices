@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { track, rupeesValue } from '../lib/pixel.js';
 import { Link, redirect, useParams, useRouteLoaderData } from 'react-router';
 import { motion, useReducedMotion } from 'framer-motion';
 import { api } from '../lib/api.js';
@@ -28,6 +29,30 @@ export default function OrderPlaced() {
     api(`/orders/${encodeURIComponent(orderNumber)}`)
       .then((r) => setOrder(r.order))
       .catch((err) => setError(err.status === 404 ? 'We could not find this order on your account.' : err.message));
+
+  // Same event ID as the server's Conversions API event, so Meta counts the sale once.
+  useEffect(() => {
+    if (!order || ['pending_payment', 'payment_failed', 'cancelled'].includes(order.status)) return;
+    const key = `parosa:px:${order.orderNumber}`;
+    try {
+      if (sessionStorage.getItem(key)) return;
+      sessionStorage.setItem(key, '1');
+    } catch {
+      /* private mode: may send twice; Meta de-duplicates by event ID */
+    }
+    track(
+      'Purchase',
+      {
+        currency: 'INR',
+        value: rupeesValue(order.totals?.grandTotalPaise ?? order.grandTotalPaise),
+        content_type: 'product',
+        content_ids: (order.items || []).map((i) => String(i.variantId)).filter((x) => x !== 'undefined'),
+        contents: (order.items || []).map((i) => ({ id: String(i.variantId), quantity: i.quantity })),
+        num_items: (order.items || []).reduce((n, i) => n + i.quantity, 0),
+      },
+      `purchase-${order.orderNumber}`,
+    );
+  }, [order]);
 
   useEffect(() => {
     load();

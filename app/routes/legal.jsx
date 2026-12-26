@@ -194,7 +194,8 @@ const DOCS = {
             <li><strong>Razorpay</strong>, to take online payments and process refunds.</li>
             <li><strong>Shiprocket and its courier partners</strong>, who receive your name, phone number and delivery address to deliver your parcel.</li>
             <li><strong>Our email provider</strong>, to send login codes, order confirmations and invoices.</li>
-            <li><strong>Meta (WhatsApp Business)</strong>, to send login codes and order updates on WhatsApp.</li>
+            <li><strong>Fast2SMS and Meta (WhatsApp Business)</strong>, to send login codes and order updates on WhatsApp.</li>
+            <li><strong>Meta (Facebook and Instagram ads)</strong>, only if you allow ad-measurement cookies: the pages you visit and what you buy, and, when you place an order, your email, phone number, city, state and pincode in scrambled (hashed) form, so Meta can tell us which ads led to a sale. If you choose “No thanks”, nothing is sent.</li>
             <li><strong>Our hosting provider</strong>, whose servers store this website and its database.</li>
           </ul>
           <p>We may also disclose data when the law requires it, for example to a court, the police or a tax authority.</p>
@@ -235,8 +236,9 @@ const DOCS = {
       heading: 'Cookies',
       body: (
         <p>
-          We use only the cookies the shop needs to work: one that keeps you logged in, and one that remembers a guest’s cart. We do not use advertising or
-          tracking cookies. Your browser may also store the last pincode you checked, on your device only.
+          The shop needs two cookies to work: one that keeps you logged in, and one that remembers a guest’s cart. We also ask once whether you allow
+          ad-measurement cookies from Meta (Facebook and Instagram). They are set only if you choose “Allow”, and we remember your choice for six months. To
+          change it, clear this site’s cookies in your browser and choose again. Your browser may also store the last pincode you checked, on your device only.
         </p>
       ),
     },

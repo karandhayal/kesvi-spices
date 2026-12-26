@@ -16,10 +16,11 @@ export const securityHeaders = helmet({
     useDefaults: false,
     directives: {
       defaultSrc: ["'self'"],
-      scriptSrc: ["'self'", (_req, res) => `'nonce-${res.locals.cspNonce}'`, 'https://checkout.razorpay.com'],
+      // connect.facebook.net + www.facebook.com: the Meta Pixel, loaded only after the visitor allows ad cookies.
+      scriptSrc: ["'self'", (_req, res) => `'nonce-${res.locals.cspNonce}'`, 'https://checkout.razorpay.com', 'https://connect.facebook.net'],
       frameSrc: ['https://api.razorpay.com', 'https://checkout.razorpay.com'],
-      connectSrc: ["'self'", 'https://api.razorpay.com', 'https://lumberjack.razorpay.com', 'https://checkout.razorpay.com'],
-      imgSrc: ["'self'", 'data:', 'blob:', 'https://*.razorpay.com'],
+      connectSrc: ["'self'", 'https://api.razorpay.com', 'https://lumberjack.razorpay.com', 'https://checkout.razorpay.com', 'https://www.facebook.com', 'https://connect.facebook.net'],
+      imgSrc: ["'self'", 'data:', 'blob:', 'https://*.razorpay.com', 'https://www.facebook.com'],
       styleSrc: ["'self'", "'unsafe-inline'"],
       fontSrc: ["'self'"],
       frameAncestors: ["'none'"],

@@ -18,6 +18,7 @@ import { transition, CUSTOMER_CANCELLABLE, STATUS_LABELS, ACTIVE_STATUSES } from
 import { reserve, releaseOrder } from './inventory.js';
 import { checkServiceability } from './shipping.js';
 import { notifyOrder } from './notifications.js';
+import { trackPurchase } from '../lib/metaCapi.js';
 
 // ---- Checkout --------------------------------------------------------------
 
@@ -117,7 +118,7 @@ export async function quote(user, { addressId, paymentMethod = 'prepaid', coupon
  * Creates the order in one transaction: re-prices from the database, reserves stock,
  * records the coupon redemption. Safe to retry with the same idempotency key.
  */
-export async function placeOrder(user, { addressId, paymentMethod, couponCode, idempotencyKey, customerNote, gstin, usePoints = false }) {
+export async function placeOrder(user, { addressId, paymentMethod, couponCode, idempotencyKey, customerNote, gstin, usePoints = false, adAttribution = null }) {
   if (!idempotencyKey || !/^[A-Za-z0-9-]{16,80}$/.test(idempotencyKey)) throw badRequest('Missing idempotency key.');
   const previous = await Order.findOne({ where: { user_id: user.id, idempotency_key: idempotencyKey } });
   if (previous) return { order: previous, replay: true };
@@ -196,6 +197,7 @@ export async function placeOrder(user, { addressId, paymentMethod, couponCode, i
         billing_gstin: gstin || null,
         idempotency_key: idempotencyKey,
         customer_note: customerNote || null,
+        ad_attribution: adAttribution ? JSON.stringify(adAttribution) : null,
         expected_delivery_date: addDays(serviceability.maxDays),
         payment_expires_at: paymentMethod === 'prepaid' ? new Date(now.getTime() + settings.orders.paymentTimeoutMinutes * 60e3) : null,
         placed_at: paymentMethod === 'cod' ? now : null,
@@ -257,7 +259,10 @@ export async function placeOrder(user, { addressId, paymentMethod, couponCode, i
     return created;
   });
 
-  if (order.payment_method === 'cod') notifyOrder(order.id, 'placed');
+  if (order.payment_method === 'cod') {
+    notifyOrder(order.id, 'placed');
+    trackPurchase(order.id);
+  }
   return { order, replay: false };
 }
 
@@ -383,7 +388,10 @@ export async function settleRazorpayPayment(payment, remote, actor = 'gateway') 
       notify = order.status === 'cancelled' ? 'late_refund' : 'duplicate_payment';
     }
   });
-  if (notify === 'placed') notifyOrder(payment.order_id, 'placed');
+  if (notify === 'placed') {
+    notifyOrder(payment.order_id, 'placed');
+    trackPurchase(payment.order_id);
+  }
   if (notify === 'late_refund' || notify === 'duplicate_payment') {
     await refundPayment(payment.order_id, payment.id, payment.amount_paise, notify === 'late_refund' ? 'Order could not be fulfilled' : 'Duplicate payment', null).catch((err) =>
       logger.error({ err: err.message, orderId: payment.order_id }, 'automatic refund failed'),

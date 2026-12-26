@@ -3,11 +3,13 @@ import sequelize from '../db/sequelize.js';
 import { tables } from '../db/schema-v1.js';
 import { tables as tablesV2, productColumns } from '../db/schema-v2.js';
 import { tables as tablesV3, columns as columnsV3 } from '../db/schema-v3.js';
+import { columns as columnsV4 } from '../db/schema-v4.js';
 
 // Each migration's schema file adds tables; columns added to an existing table are merged in.
 const byName = Object.fromEntries([...tables, ...tablesV2, ...tablesV3].map((t) => [t.name, { ...t, attributes: { ...t.attributes } }]));
 Object.assign(byName.products.attributes, productColumns);
-for (const [table, cols] of Object.entries(columnsV3)) Object.assign(byName[table].attributes, cols);
+for (const [table, cols] of Object.entries({ ...columnsV3 })) Object.assign(byName[table].attributes, cols);
+for (const [table, cols] of Object.entries(columnsV4)) Object.assign(byName[table].attributes, cols);
 // 0003: code_hash widened (salt + "." + hmac).
 byName.otp_challenges.attributes.code_hash = { ...byName.otp_challenges.attributes.code_hash, type: DataTypes.STRING(160) };
 

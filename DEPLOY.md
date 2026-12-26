@@ -125,6 +125,17 @@ Reminder templates (category **Marketing**; only sent to customers who have not 
 | `parosa_reorder_reminder` | Hi {{1}}, time to restock {{2}}? Reorder in one tap from My Orders. |
 
 
+## 6a. Meta Pixel and Conversions API (Facebook / Instagram ads)
+
+1. Meta Events Manager → Connect data → Web → create a dataset (pixel). Copy its ID → `META_PIXEL_ID`.
+2. Same dataset → Settings → Conversions API → Generate access token → `META_CAPI_TOKEN`.
+3. Optional while testing: Events Manager → Test events → copy the code → `META_TEST_EVENT_CODE`. Remove it after testing.
+4. Verify the domain parosa.co.in in Business settings → Brand safety → Domains.
+
+The site asks each visitor once whether ad-measurement cookies are allowed. Nothing goes to Meta before "Allow".
+Events: PageView, ViewContent, AddToCart, InitiateCheckout and Purchase. Purchase is also sent from the server
+(Conversions API) with the same event ID, so Meta counts each sale once even if the buyer closes the tab.
+
 ## 6b. SMS login codes (optional, MSG91)
 
 India requires DLT registration for SMS. Register your business and sender ID on a DLT portal (e.g. Jio, Vodafone Idea,

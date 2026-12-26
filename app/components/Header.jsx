@@ -7,6 +7,7 @@ import { SearchPanel } from './SearchPanel.jsx';
 import { MegaItem } from './MegaMenu.jsx';
 
 const NAV = [
+  { to: '/category/combos', label: 'Combos', slug: 'combos' },
   { to: '/category/atta', label: 'Atta', slug: 'atta' },
   { to: '/category/spices', label: 'Spices', slug: 'spices' },
   { to: '/category/mustard-oil', label: 'Mustard oil', slug: 'mustard-oil' },

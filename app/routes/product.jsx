@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { track, rupeesValue } from '../lib/pixel.js';
 import { Link, data, useLoaderData, useNavigate, useRouteLoaderData } from 'react-router';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Check, Truck } from 'lucide-react';
@@ -87,6 +88,10 @@ function Pdp({ p, related, reviews, eligibility, faqs, together, user }) {
   const copy = CATEGORY_COPY[p.category?.slug] || {};
 
   useEffect(() => recordView(p.slug), [p.slug]);
+  useEffect(() => {
+    const d = p.defaultVariant;
+    if (d) track('ViewContent', { content_ids: [String(d.id)], content_type: 'product', content_name: p.name, currency: 'INR', value: rupeesValue(d.pricePaise) });
+  }, [p.slug]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     setQty((q) => Math.max(1, Math.min(q, v?.maxQty || 1)));
@@ -229,7 +234,7 @@ function Pdp({ p, related, reviews, eligibility, faqs, together, user }) {
 
       <section aria-labelledby="about-title" className="page mt-16 grid gap-10 md:mt-24 md:grid-cols-12 md:gap-8">
         <div className="md:col-span-5">
-          <h2 id="about-title" className="t-h2">About this {p.category?.slug === 'mustard-oil' ? 'oil' : p.category?.slug === 'atta' ? 'atta' : 'spice'}</h2>
+          <h2 id="about-title" className="t-h2">About this {p.category?.slug === 'mustard-oil' ? 'oil' : p.category?.slug === 'atta' ? 'atta' : p.category?.slug === 'combos' ? 'box' : 'spice'}</h2>
           {p.description && <p className="mt-4 max-w-[52ch] text-[1.0625rem]">{p.description}</p>}
           {p.highlights?.length > 0 && (
             <ul className="mt-6 space-y-3">

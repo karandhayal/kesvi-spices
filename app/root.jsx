@@ -6,6 +6,7 @@ import { Header } from './components/Header.jsx';
 import { Footer } from './components/Footer.jsx';
 import { ToastProvider } from './components/toast.jsx';
 import { WishlistProvider } from './components/wishlist.jsx';
+import { AdConsent } from './components/AdConsent.jsx';
 
 export const links = () => [
   { rel: 'preload', href: '/fonts/anek-latin.woff2', as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' },
@@ -22,6 +23,7 @@ export async function loader({ context }) {
     settings,
     appUrl: context.appUrl,
     razorpayKeyId: context.razorpayKeyId,
+    metaPixelId: context.metaPixelId || null,
     nonce: context.nonce,
   };
 }
@@ -60,6 +62,7 @@ export function Layout({ children }) {
                   {children}
                 </main>
                 {!bare && <Footer settings={data?.settings} />}
+                <AdConsent pixelId={data?.metaPixelId} />
               </WishlistProvider>
             </CartProvider>
           </ToastProvider>

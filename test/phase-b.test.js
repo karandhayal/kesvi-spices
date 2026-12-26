@@ -164,7 +164,7 @@ describe('search and discovery', () => {
     const cheap = (await request(app).get('/api/products?max=100')).body.products;
     expect(cheap.length).toBeGreaterThan(0);
     for (const p of cheap) expect(p.variants.some((v) => v.pricePaise <= 10000)).toBe(true);
-    const pricey = (await request(app).get('/api/products?min=2000')).body.products.map((p) => p.slug);
+    const pricey = (await request(app).get('/api/products?min=2500')).body.products.map((p) => p.slug);
     expect(pricey).toEqual(['kachi-ghani-mustard-oil-15l']);
 
     const big = await Product.findOne({ where: { slug: 'kachi-ghani-mustard-oil-15l' } });

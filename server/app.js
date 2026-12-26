@@ -160,6 +160,7 @@ export async function createApp({ build, viteDevServer, ssr = true } = {}) {
         nonce: res.locals.cspNonce,
         appUrl: config.appUrl,
         razorpayKeyId: config.razorpay.keyId,
+        metaPixelId: config.meta.pixelId,
         services: { catalogue, publicSettings, stores: { listStores }, reviews, faqs },
       }),
     }),

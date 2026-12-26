@@ -40,10 +40,14 @@ const schema = z.object({
 
   WHATSAPP_TOKEN: z.string().default(''),
   WHATSAPP_PHONE_NUMBER_ID: z.string().default(''),
-  WHATSAPP_API_VERSION: z.string().default('v21.0'),
+  WHATSAPP_API_VERSION: z.string().default('v26.0'),
   WHATSAPP_OTP_TEMPLATE: z.string().default('parosa_login_otp'),
   WHATSAPP_TEMPLATE_LANG: z.string().default('en'),
 
+  META_PIXEL_ID: z.string().regex(/^\d*$/).default(''),
+  META_CAPI_TOKEN: z.string().default(''),
+  META_TEST_EVENT_CODE: z.string().default(''),
+  META_API_VERSION: z.string().default('v26.0'),
   FAST2SMS_API_KEY: z.string().default(''),
   FAST2SMS_WA_PHONE_NUMBER_ID: z.string().default(''),
   // Template name → Fast2SMS message ID, e.g. "parosa_login_otp=12,parosa_order_placed=13"
@@ -127,6 +131,13 @@ function load() {
       lang: env.WHATSAPP_TEMPLATE_LANG,
       enabled: Boolean(env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID) || Boolean(env.FAST2SMS_API_KEY && env.FAST2SMS_WA_PHONE_NUMBER_ID),
       provider: env.FAST2SMS_API_KEY && env.FAST2SMS_WA_PHONE_NUMBER_ID ? 'fast2sms' : 'meta',
+    },
+    meta: {
+      pixelId: env.META_PIXEL_ID,
+      capiToken: env.META_CAPI_TOKEN,
+      testEventCode: env.META_TEST_EVENT_CODE,
+      apiVersion: env.META_API_VERSION,
+      capiEnabled: Boolean(env.META_PIXEL_ID && env.META_CAPI_TOKEN),
     },
     fast2sms: {
       apiKey: env.FAST2SMS_API_KEY,
