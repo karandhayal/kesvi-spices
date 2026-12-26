@@ -52,6 +52,7 @@ const schema = z.object({
   SHIPROCKET_WEBHOOK_TOKEN: z.string().default(''),
 
   ADMIN_ALERT_EMAIL: z.string().default(''),
+  ADMIN_OWNER_EMAIL: z.string().default(''),
   LOG_LEVEL: z.string().default('info'),
   JOBS_ENABLED: z.string().default('true'),
 });
@@ -130,6 +131,7 @@ function load() {
       enabled: Boolean(env.SHIPROCKET_EMAIL && env.SHIPROCKET_PASSWORD),
     },
     adminAlertEmail: env.ADMIN_ALERT_EMAIL,
+    ownerEmail: env.ADMIN_OWNER_EMAIL.trim().toLowerCase(),
   };
 }
 

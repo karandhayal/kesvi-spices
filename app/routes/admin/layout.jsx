@@ -114,8 +114,16 @@ function Gate({ title, children }) {
   );
 }
 
-function MfaForm({ onDone, onLogout }) {
+function MfaForm({ onDone, onLogout, setup = false }) {
   const [code, setCode] = useState('');
+  const [secret, setSecret] = useState(null);
+  const [setupError, setSetupError] = useState('');
+  useEffect(() => {
+    if (!setup) return;
+    api('/auth/admin/mfa/setup', { method: 'POST' })
+      .then(setSecret)
+      .catch((err) => setSetupError(err.message));
+  }, [setup]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const ref = useRef(null);
@@ -136,7 +144,25 @@ function MfaForm({ onDone, onLogout }) {
     }
   };
   return (
-    <Gate title="Enter the 6-digit code from your authenticator app">
+    <Gate title={setup ? 'Set up your authenticator app' : 'Enter the 6-digit code from your authenticator app'}>
+      {setup ? (
+        <div className="mt-4 text-[0.9375rem] text-slate">
+          <p>The dashboard needs a second code from an app on your phone, so a stolen email login is not enough to get in. This is a one-time setup.</p>
+          <ol className="mt-3 list-decimal space-y-1 pl-5">
+            <li>Install Google Authenticator, Microsoft Authenticator or Authy.</li>
+            <li>In the app, choose <strong>Add account → Enter a setup key</strong> (type: time based) and enter the key below. On this phone you can tap “Open in authenticator app” instead.</li>
+            <li>Type the 6-digit code the app shows.</li>
+          </ol>
+          {setupError ? <p className="field-error mt-3" role="alert">{setupError}</p> : null}
+          {secret ? (
+            <div className="mt-3 rounded-lg border border-rule p-3">
+              <p className="text-[0.8125rem]">Setup key (keep it private)</p>
+              <p className="tnum mt-1 break-all font-mono text-[1rem] font-semibold">{secret.setupKey.replace(/(.{4})/g, '$1 ').trim()}</p>
+              <a href={secret.uri} className="mt-2 inline-flex min-h-11 items-center font-medium underline">Open in authenticator app</a>
+            </div>
+          ) : !setupError ? <p className="mt-3">Preparing your key…</p> : null}
+        </div>
+      ) : null}
       <form onSubmit={submit} className="mt-5" noValidate>
         <label htmlFor="mfa" className="label">Code</label>
         <input
@@ -234,7 +260,7 @@ export default function AdminLayout() {
       </Gate>
     );
   }
-  if (!me.user.mfaVerified) return <MfaForm onDone={loadMe} onLogout={logout} />;
+  if (!me.user.mfaVerified) return <MfaForm onDone={loadMe} onLogout={logout} setup={Boolean(me.user.mfaSetupNeeded)} />;
 
   const owner = me.user.role === 'admin';
   return (

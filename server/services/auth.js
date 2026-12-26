@@ -250,7 +250,7 @@ const usedTotp = new Map(); // userId -> last accepted time-step, blocks replay 
 export async function verifyAdminTotp(session, code) {
   const user = session.user;
   if (!['admin', 'staff'].includes(user.role)) throw forbidden();
-  if (!user.totp_secret_enc) throw forbidden('Two-factor authentication is not set up for this account. Run the create-admin script.');
+  if (!user.totp_secret_enc) throw forbidden('Two-factor authentication is not set up for this account yet.');
   if (!/^\d{6}$/.test(String(code || ''))) throw badRequest('Enter the 6-digit code from your authenticator app.');
   const totp = new OTPAuth.TOTP({ secret: OTPAuth.Secret.fromBase32(decryptSecret(user.totp_secret_enc)), digits: 6, period: 30 });
   const delta = totp.validate({ token: String(code), window: 1 });
@@ -258,8 +258,21 @@ export async function verifyAdminTotp(session, code) {
   const step = Math.floor(Date.now() / 30_000) + delta;
   if (usedTotp.get(user.id) === step) throw unauthorized('That code was already used. Wait for the next one.');
   usedTotp.set(user.id, step);
+  if (!user.totp_enabled_at) await user.update({ totp_enabled_at: new Date() }); // first code confirms the setup
   await session.update({ mfa_verified_at: new Date() });
   return true;
+}
+
+// First-time authenticator setup in the browser, for an admin whose authenticator has not been
+// confirmed yet (the owner promoted through ADMIN_OWNER_EMAIL). Once a code has been accepted,
+// setup is closed; replacing it needs the create-admin script with --reset-totp.
+export async function startAdminTotpSetup(session) {
+  const user = session.user;
+  if (!['admin', 'staff'].includes(user.role)) throw forbidden();
+  if (user.totp_enabled_at) throw forbidden('Your authenticator is already set up.');
+  const { base32, uri } = newTotp(user.email || user.phone || `user-${user.id}`);
+  await user.update({ totp_secret_enc: encryptSecret(base32) });
+  return { setupKey: base32, uri };
 }
 
 function otpEmailHtml(code) {

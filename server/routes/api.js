@@ -13,7 +13,7 @@ import { imageUpload, savePrivatePhoto, saveReviewPhoto, deleteReviewPhotos, PRI
 import { whatsappAvailable } from '../lib/whatsapp.js';
 import { smsAvailable } from '../lib/sms.js';
 import {
-  requestOtp, loginWithOtp, createSession, revokeSession, revokeAllSessions, verifyAdminTotp, verifyContact, checkOtp,
+  requestOtp, loginWithOtp, createSession, revokeSession, revokeAllSessions, verifyAdminTotp, startAdminTotpSetup, verifyContact, checkOtp,
 } from '../services/auth.js';
 import { Address, Cart, Lead, Order, OrderItem, Product, ReturnRequest, Store, User, sequelize } from '../models/index.js';
 import { listCategories, listProducts, getProductBySlug, suggest, productsBySlugs, SORTS } from '../services/catalogue.js';
@@ -61,6 +61,7 @@ function serializeUser(u, session) {
     role: u.role,
     isStaff: ['admin', 'staff'].includes(u.role),
     mfaVerified: Boolean(session?.mfa_verified_at),
+    mfaSetupNeeded: ['admin', 'staff'].includes(u.role) && !u.totp_enabled_at,
     marketingOptIn: Boolean(u.marketing_opt_in),
     createdAt: u.created_at,
   };
@@ -85,6 +86,12 @@ r.post(
   wrap(async (req, res) => {
     const destination = (req.body.channel === 'email' ? v.email : v.phone).parse(req.body.destination);
     const { user, isNew } = await loginWithOtp({ channel: req.body.channel, destination, code: req.body.code });
+    // The owner's email (ADMIN_OWNER_EMAIL, set in the hosting panel) becomes an admin on an email login;
+    // the admin dashboard then asks them to set up an authenticator app before anything opens.
+    if (req.body.channel === 'email' && config.ownerEmail && user.email?.toLowerCase() === config.ownerEmail && user.role !== 'admin') {
+      await user.update({ role: 'admin', status: 'active' });
+      await audit({ user, ip: req.ip }, 'auth.owner_promoted', { entityType: 'user', entityId: user.id });
+    }
     if (req.session) await revokeSession(req.session.id); // rotate on login
     const { token, maxAgeMs } = await createSession(user, { ip: req.ip, userAgent: req.get('user-agent') });
     res.cookie(SESSION_COOKIE, token, cookieOptions(maxAgeMs));
@@ -103,6 +110,12 @@ r.post(
     res.json({ user: serializeUser(user), isNew, needsMfa: ['admin', 'staff'].includes(user.role) });
   }),
 );
+
+r.post('/auth/admin/mfa/setup', authLimiter, requireAuth, wrap(async (req, res) => {
+  const out = await startAdminTotpSetup(req.session);
+  await audit(req, 'auth.mfa_setup_started', { entityType: 'user', entityId: req.user.id });
+  res.json(out);
+}));
 
 r.post('/auth/admin/mfa', authLimiter, requireAuth, validate({ body: z.object({ code: z.string().max(10) }).strict() }), wrap(async (req, res) => {
   await verifyAdminTotp(req.session, req.body.code);

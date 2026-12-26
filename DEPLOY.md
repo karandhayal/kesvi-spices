@@ -59,7 +59,12 @@ The app refuses to start in production if a required value is missing, and print
 
 ## 4. First start, admin account, catalogue
 
-After the first successful deploy, open the Hostinger terminal (or SSH) in the app folder:
+**Easiest way to make the first admin (no terminal):** in Hostinger's environment variables set
+`ADMIN_OWNER_EMAIL` to your email. Go to `/login`, sign in with that email, then open `/admin`. The dashboard shows a
+one-time authenticator setup: add the key to Google Authenticator / Microsoft Authenticator / Authy and enter the
+6-digit code. After that the setup screen is closed for good; only the script below (`--reset-totp`) can replace it.
+
+Or, from the Hostinger terminal (or SSH) in the app folder:
 
 ```
 npm run seed:catalogue                       # categories + products (stock 0)
