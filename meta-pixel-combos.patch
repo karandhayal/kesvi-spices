@@ -1,0 +1,982 @@
+From 9c921dc104bbeb8b2acb8b585398074af36563a9 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 20:29:20 +0530
+Subject: [PATCH] Meta Pixel + Conversions API with consent banner (Purchase
+ de-duplicated by event ID); Combos category with Kitchen Box and Family Box;
+ privacy policy updated; Graph API v26
+
+---
+ .env.example                                  |   4 +
+ DEPLOY.md                                     |  11 ++
+ app/components/AdConsent.jsx                  |  40 +++++++
+ app/components/Footer.jsx                     |   1 +
+ app/components/Header.jsx                     |   1 +
+ app/components/MegaMenu.jsx                   |   1 +
+ app/components/cart.jsx                       |   4 +
+ app/components/shop-copy.js                   |   8 ++
+ app/lib/pixel.js                              |  78 +++++++++++++
+ app/root.jsx                                  |   3 +
+ app/routes/admin/dashboard.jsx                |   4 +-
+ app/routes/checkout.jsx                       |  13 +++
+ app/routes/legal.jsx                          |   8 +-
+ app/routes/order-placed.jsx                   |  25 +++++
+ app/routes/product.jsx                        |   7 +-
+ server/app.js                                 |   1 +
+ server/config.js                              |  13 ++-
+ .../migrations/0005-ad-attribution-bundles.js |  15 +++
+ server/db/schema-v4.js                        |  12 ++
+ server/db/seed-bundles.js                     |  76 +++++++++++++
+ server/lib/metaCapi.js                        |  99 ++++++++++++++++
+ server/middleware/security.js                 |   7 +-
+ server/models/index.js                        |   4 +-
+ server/routes/admin.js                        |   2 +
+ server/routes/api.js                          |   3 +-
+ server/services/orders.js                     |  14 ++-
+ test/meta-bundles.test.js                     | 106 ++++++++++++++++++
+ test/phase-b.test.js                          |   2 +-
+ 28 files changed, 547 insertions(+), 15 deletions(-)
+ create mode 100644 app/components/AdConsent.jsx
+ create mode 100644 app/lib/pixel.js
+ create mode 100644 server/db/migrations/0005-ad-attribution-bundles.js
+ create mode 100644 server/db/schema-v4.js
+ create mode 100644 server/db/seed-bundles.js
+ create mode 100644 server/lib/metaCapi.js
+ create mode 100644 test/meta-bundles.test.js
+
+diff --git a/.env.example b/.env.example
+index b9976a1..1193170 100644
+--- a/.env.example
++++ b/.env.example
+@@ -32,6 +32,10 @@ MAIL_FROM="Parosa <orders@parosa.co.in>"
+ ADMIN_ALERT_EMAIL=
+ 
+ # WhatsApp Cloud API (Meta Business). Leave empty to hide WhatsApp login.
++# Meta Pixel + Conversions API (Events Manager)
++META_PIXEL_ID=
++META_CAPI_TOKEN=
++META_TEST_EVENT_CODE=
+ # WhatsApp through Fast2SMS (preferred). Templates: name=messageId, comma-separated
+ FAST2SMS_API_KEY=
+ FAST2SMS_WA_PHONE_NUMBER_ID=
+diff --git a/DEPLOY.md b/DEPLOY.md
+index 0a02ee0..b703643 100644
+--- a/DEPLOY.md
++++ b/DEPLOY.md
+@@ -125,6 +125,17 @@ Reminder templates (category **Marketing**; only sent to customers who have not
+ | `parosa_reorder_reminder` | Hi {{1}}, time to restock {{2}}? Reorder in one tap from My Orders. |
+ 
+ 
++## 6a. Meta Pixel and Conversions API (Facebook / Instagram ads)
++
++1. Meta Events Manager → Connect data → Web → create a dataset (pixel). Copy its ID → `META_PIXEL_ID`.
++2. Same dataset → Settings → Conversions API → Generate access token → `META_CAPI_TOKEN`.
++3. Optional while testing: Events Manager → Test events → copy the code → `META_TEST_EVENT_CODE`. Remove it after testing.
++4. Verify the domain parosa.co.in in Business settings → Brand safety → Domains.
++
++The site asks each visitor once whether ad-measurement cookies are allowed. Nothing goes to Meta before "Allow".
++Events: PageView, ViewContent, AddToCart, InitiateCheckout and Purchase. Purchase is also sent from the server
++(Conversions API) with the same event ID, so Meta counts each sale once even if the buyer closes the tab.
++
+ ## 6b. SMS login codes (optional, MSG91)
+ 
+ India requires DLT registration for SMS. Register your business and sender ID on a DLT portal (e.g. Jio, Vodafone Idea,
+diff --git a/app/components/AdConsent.jsx b/app/components/AdConsent.jsx
+new file mode 100644
+index 0000000..caed1f0
+--- /dev/null
++++ b/app/components/AdConsent.jsx
+@@ -0,0 +1,40 @@
++import { useEffect, useState } from 'react';
++import { Link, useLocation } from 'react-router';
++import { allowAds, declineAds, getConsent, initPixel, track } from '../lib/pixel.js';
++
++// Loads the Meta Pixel (when META_PIXEL_ID is set), tracks page views on navigation, and
++// asks once whether ad-measurement cookies are allowed. Nothing is sent to Meta before a yes.
++export function AdConsent({ pixelId }) {
++  const location = useLocation();
++  const [ask, setAsk] = useState(false);
++
++  useEffect(() => {
++    if (!pixelId) return;
++    initPixel(pixelId);
++    setAsk(getConsent() === null);
++  }, [pixelId]);
++
++  useEffect(() => {
++    if (pixelId) track('PageView');
++  }, [pixelId, location.pathname]);
++
++  if (!pixelId || !ask || location.pathname.startsWith('/admin')) return null;
++  return (
++    <div role="region" aria-label="Cookie choice" className="fixed inset-x-0 bottom-0 z-[60] border-t border-dhundh bg-chuna p-4 shadow-[0_-4px_16px_rgba(0,0,0,0.08)]">
++      <div className="page flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
++        <p className="max-w-[70ch] text-[0.9375rem]">
++          May we use cookies to measure our Facebook and Instagram ads? It helps us show fewer, better ads. The shop works the same either way.{' '}
++          <Link to="/privacy" className="underline">Privacy policy</Link>
++        </p>
++        <div className="flex shrink-0 gap-2">
++          <button type="button" className="min-h-11 rounded-control px-4 font-semibold text-neel hover:bg-dhundh" onClick={() => { declineAds(); setAsk(false); }}>
++            No thanks
++          </button>
++          <button type="button" className="min-h-11 rounded-control bg-neel px-4 font-semibold text-chuna hover:bg-neel-soft" onClick={() => { allowAds(); setAsk(false); }}>
++            Allow
++          </button>
++        </div>
++      </div>
++    </div>
++  );
++}
+diff --git a/app/components/Footer.jsx b/app/components/Footer.jsx
+index e25d789..4e22fe2 100644
+--- a/app/components/Footer.jsx
++++ b/app/components/Footer.jsx
+@@ -17,6 +17,7 @@ export function Footer({ settings }) {
+           <h2 className="font-semibold">Shop</h2>
+           <ul className="mt-3 space-y-2 text-chuna/85">
+             <li><Link className="hover:underline" to="/products">All products</Link></li>
++            <li><Link className="hover:underline" to="/category/combos">Combos</Link></li>
+             <li><Link className="hover:underline" to="/category/atta">Atta</Link></li>
+             <li><Link className="hover:underline" to="/category/spices">Spices</Link></li>
+             <li><Link className="hover:underline" to="/category/mustard-oil">Mustard oil</Link></li>
+diff --git a/app/components/Header.jsx b/app/components/Header.jsx
+index 671af85..b363f23 100644
+--- a/app/components/Header.jsx
++++ b/app/components/Header.jsx
+@@ -7,6 +7,7 @@ import { SearchPanel } from './SearchPanel.jsx';
+ import { MegaItem } from './MegaMenu.jsx';
+ 
+ const NAV = [
++  { to: '/category/combos', label: 'Combos', slug: 'combos' },
+   { to: '/category/atta', label: 'Atta', slug: 'atta' },
+   { to: '/category/spices', label: 'Spices', slug: 'spices' },
+   { to: '/category/mustard-oil', label: 'Mustard oil', slug: 'mustard-oil' },
+diff --git a/app/components/MegaMenu.jsx b/app/components/MegaMenu.jsx
+index 7753e08..7fb011f 100644
+--- a/app/components/MegaMenu.jsx
++++ b/app/components/MegaMenu.jsx
+@@ -7,6 +7,7 @@ import { ProductImage } from './ui.jsx';
+ 
+ const cache = new Map();
+ const COPY = {
++  combos: 'Boxes of our staples, priced lower than buying each one.',
+   atta: 'Chakki-ground wheat and multigrain flour.',
+   spices: 'Single-ingredient powders, stone-ground in small batches.',
+   'mustard-oil': 'Kachi ghani, cold-pressed in our own mill.',
+diff --git a/app/components/cart.jsx b/app/components/cart.jsx
+index bc16fda..44d1418 100644
+--- a/app/components/cart.jsx
++++ b/app/components/cart.jsx
+@@ -1,4 +1,5 @@
+ import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
++import { track, rupeesValue } from '../lib/pixel.js';
+ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+ import { Link, useLocation } from 'react-router';
+ import { Minus, Plus, Trash2, X } from 'lucide-react';
+@@ -40,6 +41,9 @@ export function CartProvider({ children }) {
+       try {
+         const res = await api('/cart/items', { method: 'POST', body: { variantId, quantity } });
+         setCart(res.cart);
++        const line = res.cart?.items?.find((i) => i.variant?.id === variantId);
++        const unit = line?.variant?.pricePaise;
++        track('AddToCart', { content_ids: [String(variantId)], content_type: 'product', currency: 'INR', ...(unit ? { value: rupeesValue(unit * quantity) } : {}) });
+         if (fromEl && cartIconRef.current && !reduce) {
+           const a = fromEl.getBoundingClientRect();
+           const b = cartIconRef.current.getBoundingClientRect();
+diff --git a/app/components/shop-copy.js b/app/components/shop-copy.js
+index bb247b2..8138b6c 100644
+--- a/app/components/shop-copy.js
++++ b/app/components/shop-copy.js
+@@ -1,6 +1,14 @@
+ // Words the shop uses about each category. Every sentence here restates the product
+ // data (ingredients, grind, pack sizes); nothing is claimed that is not on the pack.
+ export const CATEGORY_COPY = {
++  combos: {
++    hi: 'कॉम्बो',
++    noun: 'boxes',
++    title: 'Combo boxes',
++    intro:
++      'Our staples packed together and priced lower than buying each one: mustard oil with the three everyday spices, or a month of atta, oil and spices for the family.',
++    seo: 'Combo boxes from Parosa: kachi ghani mustard oil with chilli, turmeric and coriander powder, and a monthly family box with chakki atta. Delivered across India.',
++  },
+   spices: {
+     hi: 'मसाले',
+     noun: 'spices',
+diff --git a/app/lib/pixel.js b/app/lib/pixel.js
+new file mode 100644
+index 0000000..683daf7
+--- /dev/null
++++ b/app/lib/pixel.js
+@@ -0,0 +1,78 @@
++// Meta Pixel, loaded only after the visitor allows ad-measurement cookies.
++// Purchase uses the same event ID as the server's Conversions API event, so Meta counts it once.
++const COOKIE = 'parosa_consent';
++let pixelId = null;
++let loaded = false;
++let initialised = false;
++// Events fired by pages before the root has set up the pixel (child effects run first).
++const early = [];
++
++export function getConsent() {
++  if (typeof document === 'undefined') return null;
++  const m = document.cookie.match(/(?:^|;\s*)parosa_consent=(yes|no)/);
++  return m ? m[1] : null;
++}
++
++function writeConsent(value) {
++  const secure = window.location.protocol === 'https:' ? '; Secure' : '';
++  document.cookie = `${COOKIE}=${value}; Max-Age=${180 * 86400}; Path=/; SameSite=Lax${secure}`;
++}
++
++function load() {
++  if (loaded || !pixelId || typeof window === 'undefined') return;
++  loaded = true;
++  const w = window;
++  if (!w.fbq) {
++    // Meta's standard queue stub: calls made before the script arrives are replayed by it.
++    const n = function fbq(...args) {
++      if (n.callMethod) n.callMethod(...args);
++      else n.queue.push(args);
++    };
++    w.fbq = n;
++    if (!w._fbq) w._fbq = n;
++    n.push = n;
++    n.loaded = true;
++    n.version = '2.0';
++    n.queue = [];
++  }
++  const s = document.createElement('script');
++  s.async = true;
++  s.src = 'https://connect.facebook.net/en_US/fbevents.js';
++  document.head.appendChild(s);
++  w.fbq('init', pixelId);
++}
++
++export function initPixel(id) {
++  pixelId = id || null;
++  initialised = true;
++  if (pixelId && getConsent() === 'yes') {
++    load();
++    for (const args of early.splice(0)) send(...args);
++  } else early.length = 0;
++}
++
++export function allowAds() {
++  writeConsent('yes');
++  load();
++  track('PageView');
++}
++
++export function declineAds() {
++  writeConsent('no');
++}
++
++function send(event, params, eventId) {
++  if (eventId) window.fbq('track', event, params || {}, { eventID: eventId });
++  else window.fbq('track', event, params || {});
++}
++
++export function track(event, params, eventId) {
++  if (typeof window === 'undefined') return;
++  if (!initialised) {
++    if (early.length < 20) early.push([event, params, eventId]);
++    return;
++  }
++  if (loaded && window.fbq) send(event, params, eventId);
++}
++
++export const rupeesValue = (paise) => Math.round(Number(paise || 0)) / 100;
+diff --git a/app/root.jsx b/app/root.jsx
+index 5ac92e1..69158b9 100644
+--- a/app/root.jsx
++++ b/app/root.jsx
+@@ -6,6 +6,7 @@ import { Header } from './components/Header.jsx';
+ import { Footer } from './components/Footer.jsx';
+ import { ToastProvider } from './components/toast.jsx';
+ import { WishlistProvider } from './components/wishlist.jsx';
++import { AdConsent } from './components/AdConsent.jsx';
+ 
+ export const links = () => [
+   { rel: 'preload', href: '/fonts/anek-latin.woff2', as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' },
+@@ -22,6 +23,7 @@ export async function loader({ context }) {
+     settings,
+     appUrl: context.appUrl,
+     razorpayKeyId: context.razorpayKeyId,
++    metaPixelId: context.metaPixelId || null,
+     nonce: context.nonce,
+   };
+ }
+@@ -60,6 +62,7 @@ export function Layout({ children }) {
+                   {children}
+                 </main>
+                 {!bare && <Footer settings={data?.settings} />}
++                <AdConsent pixelId={data?.metaPixelId} />
+               </WishlistProvider>
+             </CartProvider>
+           </ToastProvider>
+diff --git a/app/routes/admin/dashboard.jsx b/app/routes/admin/dashboard.jsx
+index 05d8895..885b0db 100644
+--- a/app/routes/admin/dashboard.jsx
++++ b/app/routes/admin/dashboard.jsx
+@@ -19,8 +19,10 @@ const INTEGRATIONS = [
+   { key: 'razorpay', label: 'Razorpay payments', off: 'Online payment is off; only COD works. Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET to the server environment.' },
+   { key: 'razorpayWebhook', label: 'Razorpay webhook', off: 'Paid orders can be missed if the buyer closes the tab. In Razorpay → Webhooks, point to /api/webhooks/razorpay and put the secret in RAZORPAY_WEBHOOK_SECRET.' },
+   { key: 'email', label: 'Email', off: 'Login codes and order emails are not sent. Set SMTP_HOST, SMTP_USER, SMTP_PASS and MAIL_FROM.' },
+-  { key: 'whatsapp', label: 'WhatsApp', off: 'WhatsApp login and updates are off. Needs WHATSAPP_TOKEN and WHATSAPP_PHONE_NUMBER_ID from Meta Business.' },
++  { key: 'whatsapp', label: 'WhatsApp', off: 'WhatsApp login and updates are off. Set FAST2SMS_API_KEY, FAST2SMS_WA_PHONE_NUMBER_ID and FAST2SMS_WA_TEMPLATES.' },
+   { key: 'shiprocket', label: 'Shiprocket', off: 'Ship orders by entering the courier and AWB by hand. Set SHIPROCKET_EMAIL and SHIPROCKET_PASSWORD (an API user) to book couriers from here.' },
++  { key: 'metaPixel', label: 'Meta Pixel', off: 'Facebook and Instagram ads cannot see visits or sales. Set META_PIXEL_ID from Meta Events Manager.' },
++  { key: 'metaCapi', label: 'Meta Conversions API', off: 'Sales reach Meta only from the browser, so blocked or closed tabs are missed. Set META_CAPI_TOKEN from Events Manager → Settings.' },
+   { key: 'shiprocketWebhook', label: 'Shiprocket tracking webhook', off: 'Tracking updates only when you press Refresh. In Shiprocket → Webhooks, point to /api/webhooks/courier-tracking with the token in SHIPROCKET_WEBHOOK_TOKEN.' },
+ ];
+ 
+diff --git a/app/routes/checkout.jsx b/app/routes/checkout.jsx
+index a590c67..d9d167b 100644
+--- a/app/routes/checkout.jsx
++++ b/app/routes/checkout.jsx
+@@ -1,4 +1,5 @@
+ import { useCallback, useEffect, useRef, useState } from 'react';
++import { track, rupeesValue } from '../lib/pixel.js';
+ import { Link, redirect, useNavigate } from 'react-router';
+ import { AnimatePresence, motion } from 'framer-motion';
+ import { ChevronDown, Lock } from 'lucide-react';
+@@ -123,6 +124,18 @@ export default function Checkout() {
+ 
+   const selected = addresses?.find((a) => a.id === addressId);
+   const t = quote?.totals;
++  const checkoutTracked = useRef(false);
++  useEffect(() => {
++    if (checkoutTracked.current || !cart?.items?.length) return;
++    checkoutTracked.current = true;
++    track('InitiateCheckout', {
++      content_ids: cart.items.map((i) => String(i.variant?.id)).filter(Boolean),
++      content_type: 'product',
++      num_items: cart.items.reduce((n, i) => n + (i.quantity || 0), 0),
++      currency: 'INR',
++      value: rupeesValue(cart.totals?.grandTotalPaise),
++    });
++  }, [cart]);
+   const codOk = quote?.cod?.eligible;
+   const needsWhatsapp = quote && !codOk && /verify your mobile/i.test(quote.cod.reason || '');
+   const prepaidOff = quote && !quote.onlinePaymentsEnabled && codOk;
+diff --git a/app/routes/legal.jsx b/app/routes/legal.jsx
+index 38275c6..e2ef255 100644
+--- a/app/routes/legal.jsx
++++ b/app/routes/legal.jsx
+@@ -194,7 +194,8 @@ const DOCS = {
+             <li><strong>Razorpay</strong>, to take online payments and process refunds.</li>
+             <li><strong>Shiprocket and its courier partners</strong>, who receive your name, phone number and delivery address to deliver your parcel.</li>
+             <li><strong>Our email provider</strong>, to send login codes, order confirmations and invoices.</li>
+-            <li><strong>Meta (WhatsApp Business)</strong>, to send login codes and order updates on WhatsApp.</li>
++            <li><strong>Fast2SMS and Meta (WhatsApp Business)</strong>, to send login codes and order updates on WhatsApp.</li>
++            <li><strong>Meta (Facebook and Instagram ads)</strong>, only if you allow ad-measurement cookies: the pages you visit and what you buy, and, when you place an order, your email, phone number, city, state and pincode in scrambled (hashed) form, so Meta can tell us which ads led to a sale. If you choose “No thanks”, nothing is sent.</li>
+             <li><strong>Our hosting provider</strong>, whose servers store this website and its database.</li>
+           </ul>
+           <p>We may also disclose data when the law requires it, for example to a court, the police or a tax authority.</p>
+@@ -235,8 +236,9 @@ const DOCS = {
+       heading: 'Cookies',
+       body: (
+         <p>
+-          We use only the cookies the shop needs to work: one that keeps you logged in, and one that remembers a guest’s cart. We do not use advertising or
+-          tracking cookies. Your browser may also store the last pincode you checked, on your device only.
++          The shop needs two cookies to work: one that keeps you logged in, and one that remembers a guest’s cart. We also ask once whether you allow
++          ad-measurement cookies from Meta (Facebook and Instagram). They are set only if you choose “Allow”, and we remember your choice for six months. To
++          change it, clear this site’s cookies in your browser and choose again. Your browser may also store the last pincode you checked, on your device only.
+         </p>
+       ),
+     },
+diff --git a/app/routes/order-placed.jsx b/app/routes/order-placed.jsx
+index 058f060..23ef6a1 100644
+--- a/app/routes/order-placed.jsx
++++ b/app/routes/order-placed.jsx
+@@ -1,4 +1,5 @@
+ import { useEffect, useState } from 'react';
++import { track, rupeesValue } from '../lib/pixel.js';
+ import { Link, redirect, useParams, useRouteLoaderData } from 'react-router';
+ import { motion, useReducedMotion } from 'framer-motion';
+ import { api } from '../lib/api.js';
+@@ -29,6 +30,30 @@ export default function OrderPlaced() {
+       .then((r) => setOrder(r.order))
+       .catch((err) => setError(err.status === 404 ? 'We could not find this order on your account.' : err.message));
+ 
++  // Same event ID as the server's Conversions API event, so Meta counts the sale once.
++  useEffect(() => {
++    if (!order || ['pending_payment', 'payment_failed', 'cancelled'].includes(order.status)) return;
++    const key = `parosa:px:${order.orderNumber}`;
++    try {
++      if (sessionStorage.getItem(key)) return;
++      sessionStorage.setItem(key, '1');
++    } catch {
++      /* private mode: may send twice; Meta de-duplicates by event ID */
++    }
++    track(
++      'Purchase',
++      {
++        currency: 'INR',
++        value: rupeesValue(order.totals?.grandTotalPaise ?? order.grandTotalPaise),
++        content_type: 'product',
++        content_ids: (order.items || []).map((i) => String(i.variantId)).filter((x) => x !== 'undefined'),
++        contents: (order.items || []).map((i) => ({ id: String(i.variantId), quantity: i.quantity })),
++        num_items: (order.items || []).reduce((n, i) => n + i.quantity, 0),
++      },
++      `purchase-${order.orderNumber}`,
++    );
++  }, [order]);
++
+   useEffect(() => {
+     load();
+     // eslint-disable-next-line react-hooks/exhaustive-deps
+diff --git a/app/routes/product.jsx b/app/routes/product.jsx
+index 197813e..1607ab8 100644
+--- a/app/routes/product.jsx
++++ b/app/routes/product.jsx
+@@ -1,4 +1,5 @@
+ import { useEffect, useRef, useState } from 'react';
++import { track, rupeesValue } from '../lib/pixel.js';
+ import { Link, data, useLoaderData, useNavigate, useRouteLoaderData } from 'react-router';
+ import { AnimatePresence, motion } from 'framer-motion';
+ import { Check, Truck } from 'lucide-react';
+@@ -87,6 +88,10 @@ function Pdp({ p, related, reviews, eligibility, faqs, together, user }) {
+   const copy = CATEGORY_COPY[p.category?.slug] || {};
+ 
+   useEffect(() => recordView(p.slug), [p.slug]);
++  useEffect(() => {
++    const d = p.defaultVariant;
++    if (d) track('ViewContent', { content_ids: [String(d.id)], content_type: 'product', content_name: p.name, currency: 'INR', value: rupeesValue(d.pricePaise) });
++  }, [p.slug]); // eslint-disable-line react-hooks/exhaustive-deps
+ 
+   useEffect(() => {
+     setQty((q) => Math.max(1, Math.min(q, v?.maxQty || 1)));
+@@ -229,7 +234,7 @@ function Pdp({ p, related, reviews, eligibility, faqs, together, user }) {
+ 
+       <section aria-labelledby="about-title" className="page mt-16 grid gap-10 md:mt-24 md:grid-cols-12 md:gap-8">
+         <div className="md:col-span-5">
+-          <h2 id="about-title" className="t-h2">About this {p.category?.slug === 'mustard-oil' ? 'oil' : p.category?.slug === 'atta' ? 'atta' : 'spice'}</h2>
++          <h2 id="about-title" className="t-h2">About this {p.category?.slug === 'mustard-oil' ? 'oil' : p.category?.slug === 'atta' ? 'atta' : p.category?.slug === 'combos' ? 'box' : 'spice'}</h2>
+           {p.description && <p className="mt-4 max-w-[52ch] text-[1.0625rem]">{p.description}</p>}
+           {p.highlights?.length > 0 && (
+             <ul className="mt-6 space-y-3">
+diff --git a/server/app.js b/server/app.js
+index e7ffbc4..7ba4c1e 100644
+--- a/server/app.js
++++ b/server/app.js
+@@ -160,6 +160,7 @@ export async function createApp({ build, viteDevServer, ssr = true } = {}) {
+         nonce: res.locals.cspNonce,
+         appUrl: config.appUrl,
+         razorpayKeyId: config.razorpay.keyId,
++        metaPixelId: config.meta.pixelId,
+         services: { catalogue, publicSettings, stores: { listStores }, reviews, faqs },
+       }),
+     }),
+diff --git a/server/config.js b/server/config.js
+index b9ecfc4..a6fcf47 100644
+--- a/server/config.js
++++ b/server/config.js
+@@ -40,10 +40,14 @@ const schema = z.object({
+ 
+   WHATSAPP_TOKEN: z.string().default(''),
+   WHATSAPP_PHONE_NUMBER_ID: z.string().default(''),
+-  WHATSAPP_API_VERSION: z.string().default('v21.0'),
++  WHATSAPP_API_VERSION: z.string().default('v26.0'),
+   WHATSAPP_OTP_TEMPLATE: z.string().default('parosa_login_otp'),
+   WHATSAPP_TEMPLATE_LANG: z.string().default('en'),
+ 
++  META_PIXEL_ID: z.string().regex(/^\d*$/).default(''),
++  META_CAPI_TOKEN: z.string().default(''),
++  META_TEST_EVENT_CODE: z.string().default(''),
++  META_API_VERSION: z.string().default('v26.0'),
+   FAST2SMS_API_KEY: z.string().default(''),
+   FAST2SMS_WA_PHONE_NUMBER_ID: z.string().default(''),
+   // Template name → Fast2SMS message ID, e.g. "parosa_login_otp=12,parosa_order_placed=13"
+@@ -128,6 +132,13 @@ function load() {
+       enabled: Boolean(env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID) || Boolean(env.FAST2SMS_API_KEY && env.FAST2SMS_WA_PHONE_NUMBER_ID),
+       provider: env.FAST2SMS_API_KEY && env.FAST2SMS_WA_PHONE_NUMBER_ID ? 'fast2sms' : 'meta',
+     },
++    meta: {
++      pixelId: env.META_PIXEL_ID,
++      capiToken: env.META_CAPI_TOKEN,
++      testEventCode: env.META_TEST_EVENT_CODE,
++      apiVersion: env.META_API_VERSION,
++      capiEnabled: Boolean(env.META_PIXEL_ID && env.META_CAPI_TOKEN),
++    },
+     fast2sms: {
+       apiKey: env.FAST2SMS_API_KEY,
+       phoneNumberId: env.FAST2SMS_WA_PHONE_NUMBER_ID,
+diff --git a/server/db/migrations/0005-ad-attribution-bundles.js b/server/db/migrations/0005-ad-attribution-bundles.js
+new file mode 100644
+index 0000000..b04af98
+--- /dev/null
++++ b/server/db/migrations/0005-ad-attribution-bundles.js
+@@ -0,0 +1,15 @@
++import { columns } from '../schema-v4.js';
++import { seedBundles } from '../seed-bundles.js';
++
++export async function up({ context: qi }) {
++  for (const [table, cols] of Object.entries(columns)) {
++    for (const [name, def] of Object.entries(cols)) await qi.addColumn(table, name, def);
++  }
++  await seedBundles(qi.sequelize);
++}
++
++export async function down({ context: qi }) {
++  for (const [table, cols] of Object.entries(columns)) {
++    for (const name of Object.keys(cols)) await qi.removeColumn(table, name);
++  }
++}
+diff --git a/server/db/schema-v4.js b/server/db/schema-v4.js
+new file mode 100644
+index 0000000..ff1df46
+--- /dev/null
++++ b/server/db/schema-v4.js
+@@ -0,0 +1,12 @@
++// SCHEMA v4: ad attribution for the Meta Conversions API.
++// Frozen once deployed: migration 0005 creates exactly this. Later changes go in 0006+.
++import { DataTypes as T } from 'sequelize';
++
++// Columns added to existing tables.
++export const columns = {
++  orders: {
++    // JSON text, only for customers who allowed ad-measurement cookies:
++    // { fbp, fbc, ip, ua, url } captured when the order is placed.
++    ad_attribution: { type: T.TEXT, allowNull: true },
++  },
++};
+diff --git a/server/db/seed-bundles.js b/server/db/seed-bundles.js
+new file mode 100644
+index 0000000..27cb60b
+--- /dev/null
++++ b/server/db/seed-bundles.js
+@@ -0,0 +1,76 @@
++// Ad-campaign bundles (migration 0005). Idempotent: skips slugs that exist.
++// Stock starts at 0 and is set by the owner in Admin → Inventory. A bundle has its own stock;
++// it does not reduce the stock of the single products inside it, so pack bundles in advance.
++// GST: every item inside is 5%, so the bundle is 5% (a mixed supply takes the highest rate).
++import { Category, Product, ProductImage, Variant } from '../models/index.js';
++
++const IMAGE_ALT = {
++  mustard: 'Kachi ghani mustard oil',
++  chilli: 'Red chilli powder pack',
++  turmeric: 'Turmeric powder pack',
++  coriander: 'Coriander powder pack',
++  'chakki-fresh-atta': 'Chakki Fresh Atta pack',
++};
++
++const BUNDLES = [
++  {
++    slug: 'kitchen-box', name: 'Rajasthani Kitchen Box', name_hi: 'राजस्थानी किचन बॉक्स', subtitle: 'Mustard oil 2 L + 3 spices',
++    short_description: 'Kachi ghani mustard oil 2 L with red chilli, turmeric and coriander powder, 500 g each.',
++    description:
++      'Everything for everyday tadka in one box: 2 litres of our kachi ghani mustard oil and 500 g each of red chilli powder, turmeric powder and coriander powder, milled and packed at our unit in Rajasthan. Costs less than buying the four separately.',
++    highlights: ['Kachi ghani mustard oil, 2 L', 'Red chilli powder, 500 g', 'Turmeric powder, 500 g', 'Coriander powder, 500 g'],
++    ingredients: 'Mustard oil (100%); red chilli (100%); turmeric (100%); coriander (100%)',
++    storage: 'Store in a cool, dry place away from sunlight. Close each pack after use.', shelf: 270,
++    hsn: '15149120', sku: 'BOX-KITCHEN', images: ['mustard', 'chilli', 'turmeric', 'coriander'],
++    label: 'Box', mrp: 2065, price: 1399, weight: 3800, dims: [30, 20, 25], reorderDays: 45,
++  },
++  {
++    slug: 'family-box', name: 'Monthly Family Box', name_hi: 'मंथली फ़ैमिली बॉक्स', subtitle: 'Atta 10 kg + mustard oil 2 L + 3 spices',
++    short_description: 'Chakki Fresh Atta 10 kg, kachi ghani mustard oil 2 L and red chilli, turmeric and coriander powder, 500 g each.',
++    description:
++      'A month of staples for a family in one delivery: 10 kg of Chakki Fresh Atta, 2 litres of kachi ghani mustard oil and 500 g each of red chilli, turmeric and coriander powder. Costs less than buying them separately.',
++    highlights: ['Chakki Fresh Atta, 10 kg', 'Kachi ghani mustard oil, 2 L', 'Red chilli, turmeric and coriander powder, 500 g each'],
++    ingredients: 'Whole wheat flour (100%); mustard oil (100%); red chilli (100%); turmeric (100%); coriander (100%)',
++    storage: 'Store in a cool, dry place away from sunlight. Close each pack after use.', shelf: 90,
++    hsn: '11010000', sku: 'BOX-FAMILY', images: ['chakki-fresh-atta', 'mustard', 'chilli', 'turmeric', 'coriander'],
++    label: 'Box', mrp: 3064, price: 2199, weight: 14000, dims: [45, 30, 25], reorderDays: 30,
++  },
++];
++
++export async function seedBundles(sequelize) {
++  const [category] = await Category.findOrCreate({
++    where: { slug: 'combos' },
++    defaults: { slug: 'combos', name: 'Combos', color: 'sarson', sort_order: 0, description: 'Boxes of our staples, priced lower than buying each one.' },
++  });
++  let created = 0;
++  for (const [i, b] of BUNDLES.entries()) {
++    if (await Product.findOne({ where: { slug: b.slug } })) continue;
++    await sequelize.transaction(async (transaction) => {
++      const product = await Product.create(
++        {
++          category_id: category.id, slug: b.slug, name: b.name, name_hi: b.name_hi, subtitle: b.subtitle, color: 'sarson',
++          short_description: b.short_description, description: b.description, highlights: b.highlights, ingredients: b.ingredients,
++          storage_instructions: b.storage, shelf_life_days: b.shelf, hsn_code: b.hsn, gst_rate_bp: 500, is_featured: true, sort_order: -10 + i,
++          reorder_days: b.reorderDays,
++          seo_title: `${b.name} | Parosa`.slice(0, 70),
++          seo_description: `${b.short_description} Delivered by Parosa.`.slice(0, 170),
++        },
++        { transaction },
++      );
++      for (const [j, img] of b.images.entries()) {
++        await ProductImage.create({ product_id: product.id, path: `/media/products/${img}`, alt: `${b.name}: ${IMAGE_ALT[img]}`, width: 1200, height: 1200, sort_order: j }, { transaction });
++      }
++      await Variant.create(
++        {
++          product_id: product.id, sku: b.sku, label: b.label, net_qty_value: 1, net_qty_unit: 'pc',
++          mrp_paise: b.mrp * 100, price_paise: b.price * 100, weight_grams: b.weight,
++          length_cm: b.dims[0], breadth_cm: b.dims[1], height_cm: b.dims[2],
++          stock_on_hand: 0, is_default: true, sort_order: 0,
++        },
++        { transaction },
++      );
++    });
++    created += 1;
++  }
++  return created;
++}
+diff --git a/server/lib/metaCapi.js b/server/lib/metaCapi.js
+new file mode 100644
+index 0000000..80286af
+--- /dev/null
++++ b/server/lib/metaCapi.js
+@@ -0,0 +1,99 @@
++// Meta Conversions API: sends the Purchase event from the server so Meta still sees sales that
++// the browser pixel misses (ad blockers, closed tabs, payment confirmed later by webhook).
++// Only for customers who allowed ad-measurement cookies; personal data is SHA-256 hashed as
++// Meta requires. The browser sends the same event with the same event_id, and Meta keeps one.
++// POST https://graph.facebook.com/{version}/{pixel-id}/events  { data: [...], access_token }
++import crypto from 'node:crypto';
++import config from '../config.js';
++import logger from './logger.js';
++import { Order, OrderItem, User } from '../models/index.js';
++
++export const CONSENT_COOKIE = 'parosa_consent';
++const sha256 = (v) => crypto.createHash('sha256').update(v).digest('hex');
++const norm = (v) => String(v || '').trim().toLowerCase();
++const hashed = (v) => (v ? [sha256(v)] : undefined);
++
++export const purchaseEventId = (orderNumber) => `purchase-${orderNumber}`;
++
++/** What to keep from the request at checkout, for a customer who allowed ad cookies. */
++export function attributionFromRequest(req) {
++  if (!config.meta.pixelId || req.cookies?.[CONSENT_COOKIE] !== 'yes') return null;
++  const clean = (v, max = 300) => (typeof v === 'string' && v ? v.slice(0, max) : undefined);
++  return {
++    fbp: clean(req.cookies?._fbp, 120),
++    fbc: clean(req.cookies?._fbc, 300),
++    ip: clean(req.ip, 64),
++    ua: clean(req.get('user-agent'), 400),
++    url: clean(req.get('referer'), 500),
++  };
++}
++
++export function buildPurchaseEvent(order, attribution) {
++  const user = order.user || {};
++  const phoneDigits = String(order.ship_phone || user.phone || '').replace(/\D/g, '');
++  const phone = phoneDigits.length === 10 ? `91${phoneDigits}` : phoneDigits;
++  const items = order.items || [];
++  const placedAt = order.placed_at ? new Date(order.placed_at) : new Date();
++  return {
++    event_name: 'Purchase',
++    event_time: Math.floor(placedAt.getTime() / 1000),
++    event_id: purchaseEventId(order.order_number),
++    action_source: 'website',
++    event_source_url: attribution.url || `${config.appUrl}/checkout`,
++    user_data: {
++      em: hashed(norm(order.contact_email || user.email)),
++      ph: hashed(phone),
++      external_id: hashed(String(order.user_id)),
++      ct: hashed(norm(order.ship_city).replace(/[^a-z]/g, '')),
++      st: hashed(norm(order.ship_state).replace(/[^a-z]/g, '')),
++      zp: hashed(norm(order.ship_pincode)),
++      country: hashed('in'),
++      client_ip_address: attribution.ip,
++      client_user_agent: attribution.ua,
++      fbp: attribution.fbp,
++      fbc: attribution.fbc,
++    },
++    custom_data: {
++      currency: 'INR',
++      value: Number((order.grand_total_paise / 100).toFixed(2)),
++      order_id: order.order_number,
++      content_type: 'product',
++      content_ids: items.map((i) => String(i.variant_id)),
++      contents: items.map((i) => ({ id: String(i.variant_id), quantity: i.quantity, item_price: Number((i.unit_price_paise / 100).toFixed(2)) })),
++      num_items: items.reduce((n, i) => n + i.quantity, 0),
++    },
++  };
++}
++
++export async function sendPurchase(orderId) {
++  if (!config.meta.capiEnabled) return { skipped: 'not configured' };
++  const order = await Order.findByPk(orderId, { include: [{ model: OrderItem, as: 'items' }, { model: User, as: 'user' }] });
++  if (!order?.ad_attribution) return { skipped: 'no consent' };
++  let attribution;
++  try {
++    attribution = JSON.parse(order.ad_attribution);
++  } catch {
++    return { skipped: 'bad attribution' };
++  }
++  const body = { data: [buildPurchaseEvent(order, attribution)], access_token: config.meta.capiToken };
++  if (config.meta.testEventCode) body.test_event_code = config.meta.testEventCode;
++  const res = await fetch(`https://graph.facebook.com/${config.meta.apiVersion}/${config.meta.pixelId}/events`, {
++    method: 'POST',
++    headers: { 'Content-Type': 'application/json' },
++    body: JSON.stringify(body),
++    signal: AbortSignal.timeout(10_000),
++  });
++  const data = await res.json().catch(() => ({}));
++  if (!res.ok) throw new Error(`Meta Conversions API failed (${res.status}): ${data?.error?.message || 'unknown error'}`);
++  return { received: data?.events_received ?? null };
++}
++
++/** Fire-and-forget after an order is placed (COD) or paid (online). */
++export function trackPurchase(orderId) {
++  if (!config.meta.capiEnabled || config.isTest) return;
++  setImmediate(() =>
++    sendPurchase(orderId)
++      .then((r) => r?.received != null && logger.info({ orderId, received: r.received }, 'meta purchase event sent'))
++      .catch((err) => logger.error({ err: err.message, orderId }, 'meta purchase event failed')),
++  );
++}
+diff --git a/server/middleware/security.js b/server/middleware/security.js
+index 241a423..115540f 100644
+--- a/server/middleware/security.js
++++ b/server/middleware/security.js
+@@ -16,10 +16,11 @@ export const securityHeaders = helmet({
+     useDefaults: false,
+     directives: {
+       defaultSrc: ["'self'"],
+-      scriptSrc: ["'self'", (_req, res) => `'nonce-${res.locals.cspNonce}'`, 'https://checkout.razorpay.com'],
++      // connect.facebook.net + www.facebook.com: the Meta Pixel, loaded only after the visitor allows ad cookies.
++      scriptSrc: ["'self'", (_req, res) => `'nonce-${res.locals.cspNonce}'`, 'https://checkout.razorpay.com', 'https://connect.facebook.net'],
+       frameSrc: ['https://api.razorpay.com', 'https://checkout.razorpay.com'],
+-      connectSrc: ["'self'", 'https://api.razorpay.com', 'https://lumberjack.razorpay.com', 'https://checkout.razorpay.com'],
+-      imgSrc: ["'self'", 'data:', 'blob:', 'https://*.razorpay.com'],
++      connectSrc: ["'self'", 'https://api.razorpay.com', 'https://lumberjack.razorpay.com', 'https://checkout.razorpay.com', 'https://www.facebook.com', 'https://connect.facebook.net'],
++      imgSrc: ["'self'", 'data:', 'blob:', 'https://*.razorpay.com', 'https://www.facebook.com'],
+       styleSrc: ["'self'", "'unsafe-inline'"],
+       fontSrc: ["'self'"],
+       frameAncestors: ["'none'"],
+diff --git a/server/models/index.js b/server/models/index.js
+index 96666d0..e6def98 100644
+--- a/server/models/index.js
++++ b/server/models/index.js
+@@ -3,11 +3,13 @@ import sequelize from '../db/sequelize.js';
+ import { tables } from '../db/schema-v1.js';
+ import { tables as tablesV2, productColumns } from '../db/schema-v2.js';
+ import { tables as tablesV3, columns as columnsV3 } from '../db/schema-v3.js';
++import { columns as columnsV4 } from '../db/schema-v4.js';
+ 
+ // Each migration's schema file adds tables; columns added to an existing table are merged in.
+ const byName = Object.fromEntries([...tables, ...tablesV2, ...tablesV3].map((t) => [t.name, { ...t, attributes: { ...t.attributes } }]));
+ Object.assign(byName.products.attributes, productColumns);
+-for (const [table, cols] of Object.entries(columnsV3)) Object.assign(byName[table].attributes, cols);
++for (const [table, cols] of Object.entries({ ...columnsV3 })) Object.assign(byName[table].attributes, cols);
++for (const [table, cols] of Object.entries(columnsV4)) Object.assign(byName[table].attributes, cols);
+ // 0003: code_hash widened (salt + "." + hmac).
+ byName.otp_challenges.attributes.code_hash = { ...byName.otp_challenges.attributes.code_hash, type: DataTypes.STRING(160) };
+ 
+diff --git a/server/routes/admin.js b/server/routes/admin.js
+index 674b810..6428471 100644
+--- a/server/routes/admin.js
++++ b/server/routes/admin.js
+@@ -76,6 +76,8 @@ r.get('/summary', wrap(async (_req, res) => {
+       whatsapp: config.whatsapp.enabled,
+       shiprocket: config.shiprocket.enabled,
+       shiprocketWebhook: Boolean(config.shiprocket.webhookToken),
++      metaPixel: Boolean(config.meta.pixelId),
++      metaCapi: config.meta.capiEnabled,
+     },
+     setupWarnings: [
+       !settings.store.gstin && 'GSTIN is not set (Settings → Business details). Invoices need it.',
+diff --git a/server/routes/api.js b/server/routes/api.js
+index 8714c7c..107df1a 100644
+--- a/server/routes/api.js
++++ b/server/routes/api.js
+@@ -31,6 +31,7 @@ import { publicSettings, getSettings } from '../services/settings.js';
+ import { renderInvoicePdf } from '../services/invoices.js';
+ import { createReturnRequest, RETURN_REASONS } from '../services/returns.js';
+ import { audit } from '../services/audit.js';
++import { attributionFromRequest } from '../lib/metaCapi.js';
+ import { listStores } from '../services/stores.js';
+ 
+ const r = Router();
+@@ -522,7 +523,7 @@ r.post('/checkout/quote', checkoutLimiter, requireAuth, validate({ body: checkou
+ }));
+ 
+ r.post('/checkout/place-order', checkoutLimiter, requireAuth, validate({ body: checkoutBody }), wrap(async (req, res) => {
+-  const { order } = await orders.placeOrder(req.user, { ...req.body, idempotencyKey: req.get('idempotency-key') });
++  const { order } = await orders.placeOrder(req.user, { ...req.body, idempotencyKey: req.get('idempotency-key'), adAttribution: attributionFromRequest(req) });
+   const payload = { orderNumber: order.order_number, status: order.status, paymentMethod: order.payment_method };
+   if (order.payment_method === 'prepaid' && order.status === 'pending_payment') payload.payment = await orders.startPayment(req.user, order.order_number);
+   res.status(201).json(payload);
+diff --git a/server/services/orders.js b/server/services/orders.js
+index 4764ff5..243cb8f 100644
+--- a/server/services/orders.js
++++ b/server/services/orders.js
+@@ -18,6 +18,7 @@ import { transition, CUSTOMER_CANCELLABLE, STATUS_LABELS, ACTIVE_STATUSES } from
+ import { reserve, releaseOrder } from './inventory.js';
+ import { checkServiceability } from './shipping.js';
+ import { notifyOrder } from './notifications.js';
++import { trackPurchase } from '../lib/metaCapi.js';
+ 
+ // ---- Checkout --------------------------------------------------------------
+ 
+@@ -117,7 +118,7 @@ export async function quote(user, { addressId, paymentMethod = 'prepaid', coupon
+  * Creates the order in one transaction: re-prices from the database, reserves stock,
+  * records the coupon redemption. Safe to retry with the same idempotency key.
+  */
+-export async function placeOrder(user, { addressId, paymentMethod, couponCode, idempotencyKey, customerNote, gstin, usePoints = false }) {
++export async function placeOrder(user, { addressId, paymentMethod, couponCode, idempotencyKey, customerNote, gstin, usePoints = false, adAttribution = null }) {
+   if (!idempotencyKey || !/^[A-Za-z0-9-]{16,80}$/.test(idempotencyKey)) throw badRequest('Missing idempotency key.');
+   const previous = await Order.findOne({ where: { user_id: user.id, idempotency_key: idempotencyKey } });
+   if (previous) return { order: previous, replay: true };
+@@ -196,6 +197,7 @@ export async function placeOrder(user, { addressId, paymentMethod, couponCode, i
+         billing_gstin: gstin || null,
+         idempotency_key: idempotencyKey,
+         customer_note: customerNote || null,
++        ad_attribution: adAttribution ? JSON.stringify(adAttribution) : null,
+         expected_delivery_date: addDays(serviceability.maxDays),
+         payment_expires_at: paymentMethod === 'prepaid' ? new Date(now.getTime() + settings.orders.paymentTimeoutMinutes * 60e3) : null,
+         placed_at: paymentMethod === 'cod' ? now : null,
+@@ -257,7 +259,10 @@ export async function placeOrder(user, { addressId, paymentMethod, couponCode, i
+     return created;
+   });
+ 
+-  if (order.payment_method === 'cod') notifyOrder(order.id, 'placed');
++  if (order.payment_method === 'cod') {
++    notifyOrder(order.id, 'placed');
++    trackPurchase(order.id);
++  }
+   return { order, replay: false };
+ }
+ 
+@@ -383,7 +388,10 @@ export async function settleRazorpayPayment(payment, remote, actor = 'gateway')
+       notify = order.status === 'cancelled' ? 'late_refund' : 'duplicate_payment';
+     }
+   });
+-  if (notify === 'placed') notifyOrder(payment.order_id, 'placed');
++  if (notify === 'placed') {
++    notifyOrder(payment.order_id, 'placed');
++    trackPurchase(payment.order_id);
++  }
+   if (notify === 'late_refund' || notify === 'duplicate_payment') {
+     await refundPayment(payment.order_id, payment.id, payment.amount_paise, notify === 'late_refund' ? 'Order could not be fulfilled' : 'Duplicate payment', null).catch((err) =>
+       logger.error({ err: err.message, orderId: payment.order_id }, 'automatic refund failed'),
+diff --git a/test/meta-bundles.test.js b/test/meta-bundles.test.js
+new file mode 100644
+index 0000000..e485a76
+--- /dev/null
++++ b/test/meta-bundles.test.js
+@@ -0,0 +1,106 @@
++import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
++import crypto from 'node:crypto';
++import config from '../server/config.js';
++import { setup, client, login } from './helpers.js';
++import { Order, Product, Variant, Category } from '../server/models/index.js';
++import { sendPurchase, buildPurchaseEvent } from '../server/lib/metaCapi.js';
++
++let app;
++const savedMeta = { ...config.meta };
++beforeAll(async () => {
++  app = await setup();
++});
++afterEach(() => {
++  Object.assign(config.meta, savedMeta);
++  vi.unstubAllGlobals();
++});
++
++const address = { fullName: 'Asha Verma', phone: '9876543210', line1: '12 Station Road', city: 'Jaipur', state: 'Rajasthan', pincode: '302001' };
++const sha = (v) => crypto.createHash('sha256').update(v).digest('hex');
++
++async function placeCod(c, phone, cookies = '') {
++  await login(c, 'whatsapp', phone);
++  const v = await Variant.findOne({ where: { sku: 'MOL-2LITRE' } });
++  await c.post('/api/cart/items').send({ variantId: v.id, quantity: 1 }).expect(200);
++  const addr = await c.post('/api/me/addresses').send(address).expect(201);
++  const req = c.post('/api/checkout/place-order').set('Idempotency-Key', `key-${phone}-0000000000`);
++  if (cookies) req.set('Cookie', cookies);
++  const res = await req.set('User-Agent', 'TestBrowser/1.0').send({ addressId: addr.body.address.id, paymentMethod: 'cod' });
++  expect(res.status).toBe(201);
++  return Order.findOne({ where: { order_number: res.body.orderNumber } });
++}
++
++describe('combo boxes', () => {
++  it('migration adds the Combos category with both boxes at the planned prices, stock 0', async () => {
++    const cat = await Category.findOne({ where: { slug: 'combos' } });
++    expect(cat).toBeTruthy();
++    const kitchen = await Product.findOne({ where: { slug: 'kitchen-box' }, include: [{ model: Variant, as: 'variants' }] });
++    const family = await Product.findOne({ where: { slug: 'family-box' }, include: [{ model: Variant, as: 'variants' }] });
++    expect(kitchen.variants[0].price_paise).toBe(139900);
++    expect(family.variants[0].price_paise).toBe(219900);
++    expect(kitchen.category_id).toBe(cat.id);
++    expect(kitchen.gst_rate_bp).toBe(500);
++    expect(kitchen.variants[0].stock_on_hand).toBe(0);
++    const list = await client(app).get('/api/products?category=combos').expect(200);
++    expect(list.body.products.map((p) => p.slug).sort()).toEqual(['family-box', 'kitchen-box']);
++  });
++});
++
++describe('Meta Pixel and Conversions API', () => {
++  it('allows the pixel in the security policy', async () => {
++    const res = await client(app).get('/api/products');
++    expect(res.headers['content-security-policy']).toContain('https://connect.facebook.net');
++  });
++
++  it('keeps attribution only for customers who allowed ad cookies', async () => {
++    config.meta.pixelId = '1234567890';
++    const without = await placeCod(client(app), '9811100001');
++    expect(without.ad_attribution).toBeNull();
++    const withConsent = await placeCod(client(app), '9811100002', 'parosa_consent=yes; _fbp=fb.1.1700000000000.123; _fbc=fb.1.1700000000000.AbCd');
++    const attr = JSON.parse(withConsent.ad_attribution);
++    expect(attr).toMatchObject({ fbp: 'fb.1.1700000000000.123', fbc: 'fb.1.1700000000000.AbCd', ua: 'TestBrowser/1.0' });
++    const declined = await placeCod(client(app), '9811100003', 'parosa_consent=no; _fbp=fb.1.1.1');
++    expect(declined.ad_attribution).toBeNull();
++  });
++
++  it('sends a hashed Purchase with the shared event ID, and nothing without consent', async () => {
++    config.meta.pixelId = '1234567890';
++    const order = await placeCod(client(app), '9811100004', 'parosa_consent=yes; _fbp=fb.1.1.1');
++    const noConsent = await placeCod(client(app), '9811100005');
++    Object.assign(config.meta, { capiToken: 'tok', capiEnabled: true, apiVersion: 'v26.0', testEventCode: 'TEST123' });
++    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ events_received: 1 }), { status: 200 }));
++    vi.stubGlobal('fetch', fetchMock);
++
++    expect((await sendPurchase(noConsent.id)).skipped).toBe('no consent');
++    expect(fetchMock).not.toHaveBeenCalled();
++
++    const r = await sendPurchase(order.id);
++    expect(r.received).toBe(1);
++    const [url, init] = fetchMock.mock.calls[0];
++    expect(url).toBe('https://graph.facebook.com/v26.0/1234567890/events');
++    const body = JSON.parse(init.body);
++    expect(body.access_token).toBe('tok');
++    expect(body.test_event_code).toBe('TEST123');
++    const ev = body.data[0];
++    expect(ev.event_name).toBe('Purchase');
++    expect(ev.event_id).toBe(`purchase-${order.order_number}`);
++    expect(ev.action_source).toBe('website');
++    expect(ev.user_data.ph).toEqual([sha('919876543210')]);
++    expect(ev.user_data.ct).toEqual([sha('jaipur')]);
++    expect(ev.user_data.zp).toEqual([sha('302001')]);
++    expect(ev.user_data.fbp).toBe('fb.1.1.1');
++    expect(JSON.stringify(ev)).not.toContain('9876543210'); // no raw phone
++    expect(ev.custom_data.currency).toBe('INR');
++    expect(ev.custom_data.value).toBe(order.grand_total_paise / 100);
++    expect(ev.custom_data.num_items).toBe(1);
++  });
++
++  it('builds a sensible event without optional fields', () => {
++    const ev = buildPurchaseEvent(
++      { order_number: 'PRS-1', user_id: 7, grand_total_paise: 139900, items: [{ variant_id: 3, quantity: 2, unit_price_paise: 69950 }], ship_phone: '9876543210' },
++      {},
++    );
++    expect(ev.custom_data.contents).toEqual([{ id: '3', quantity: 2, item_price: 699.5 }]);
++    expect(ev.user_data.em).toBeUndefined();
++  });
++});
+diff --git a/test/phase-b.test.js b/test/phase-b.test.js
+index 0d18427..692c920 100644
+--- a/test/phase-b.test.js
++++ b/test/phase-b.test.js
+@@ -164,7 +164,7 @@ describe('search and discovery', () => {
+     const cheap = (await request(app).get('/api/products?max=100')).body.products;
+     expect(cheap.length).toBeGreaterThan(0);
+     for (const p of cheap) expect(p.variants.some((v) => v.pricePaise <= 10000)).toBe(true);
+-    const pricey = (await request(app).get('/api/products?min=2000')).body.products.map((p) => p.slug);
++    const pricey = (await request(app).get('/api/products?min=2500')).body.products.map((p) => p.slug);
+     expect(pricey).toEqual(['kachi-ghani-mustard-oil-15l']);
+ 
+     const big = await Product.findOne({ where: { slug: 'kachi-ghani-mustard-oil-15l' } });
+-- 
+2.43.0
+
