@@ -1,0 +1,314 @@
+From 835e93911d2123d1e690064a27c276c65fd3da45 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 19:10:01 +0530
+Subject: [PATCH] WhatsApp through Fast2SMS: template IDs via
+ FAST2SMS_WA_TEMPLATES, mobile login only when the OTP template is set,
+ skipped messages logged
+
+---
+ .env.example                     |  5 +++
+ DEPLOY.md                        | 17 +++++++---
+ server/config.js                 | 14 +++++++-
+ server/lib/whatsapp.js           | 49 ++++++++++++++++++++++++++--
+ server/routes/api.js             |  4 +--
+ server/services/auth.js          |  4 +--
+ server/services/notifications.js |  2 +-
+ server/services/reminders.js     |  2 +-
+ test/fast2sms.test.js            | 56 ++++++++++++++++++++++++++++++++
+ 9 files changed, 139 insertions(+), 14 deletions(-)
+ create mode 100644 test/fast2sms.test.js
+
+diff --git a/.env.example b/.env.example
+index 527493b..b9976a1 100644
+--- a/.env.example
++++ b/.env.example
+@@ -32,6 +32,11 @@ MAIL_FROM="Parosa <orders@parosa.co.in>"
+ ADMIN_ALERT_EMAIL=
+ 
+ # WhatsApp Cloud API (Meta Business). Leave empty to hide WhatsApp login.
++# WhatsApp through Fast2SMS (preferred). Templates: name=messageId, comma-separated
++FAST2SMS_API_KEY=
++FAST2SMS_WA_PHONE_NUMBER_ID=
++FAST2SMS_WA_TEMPLATES=
++# Or Meta WhatsApp Cloud API directly
+ WHATSAPP_TOKEN=
+ WHATSAPP_PHONE_NUMBER_ID=
+ WHATSAPP_OTP_TEMPLATE=parosa_login_otp
+diff --git a/DEPLOY.md b/DEPLOY.md
+index 13dacf0..0a02ee0 100644
+--- a/DEPLOY.md
++++ b/DEPLOY.md
+@@ -90,10 +90,20 @@ Razorpay → Settings → Webhooks → Add:
+ 
+ Make one real ₹1 test payment after launch and refund it from the admin.
+ 
+-## 6. WhatsApp (login codes and order updates)
++## 6. WhatsApp (login codes and order updates) through Fast2SMS
+ 
+-Meta Business Manager → WhatsApp → API setup: get a permanent access token (`WHATSAPP_TOKEN`) and the phone number ID
+-(`WHATSAPP_PHONE_NUMBER_ID`). Create and get approved these templates (language `en`):
++1. Fast2SMS panel → WhatsApp: connect your WhatsApp Business number (Facebook login).
++2. Create the templates below and wait for approval. Each approved template gets a **message ID** in the panel.
++3. Set in Hostinger:
++   - `FAST2SMS_API_KEY`: panel → Settings → API key
++   - `FAST2SMS_WA_PHONE_NUMBER_ID`: the phone number ID of your connected WhatsApp number (shown in the panel's API section)
++   - `FAST2SMS_WA_TEMPLATES`: template name = message ID, comma-separated, e.g.
++     `parosa_login_otp=12,parosa_order_placed=13,parosa_order_shipped=14`
++   A template left out of this list is simply not sent (the email still goes). Mobile login appears only once
++   `parosa_login_otp` is in the list.
++
++The variables `{{1}}`, `{{2}}`… must be in the order shown. Do not add URL buttons with variables; the site does not fill them.
++(Direct Meta Cloud API also works instead: set `WHATSAPP_TOKEN` and `WHATSAPP_PHONE_NUMBER_ID` and leave the Fast2SMS ones empty.)
+ 
+ | Template | Category | Body (example) |
+ |---|---|---|
+@@ -114,7 +124,6 @@ Reminder templates (category **Marketing**; only sent to customers who have not
+ | `parosa_review_request` | Hi {{1}}, how was your order {{2}}? Tell other families in a review. |
+ | `parosa_reorder_reminder` | Hi {{1}}, time to restock {{2}}? Reorder in one tap from My Orders. |
+ 
+-Each order message can include a URL button to `https://parosa.co.in/account/orders/{{1}}` if you add one.
+ 
+ ## 6b. SMS login codes (optional, MSG91)
+ 
+diff --git a/server/config.js b/server/config.js
+index 10ae1e5..b9ecfc4 100644
+--- a/server/config.js
++++ b/server/config.js
+@@ -44,6 +44,10 @@ const schema = z.object({
+   WHATSAPP_OTP_TEMPLATE: z.string().default('parosa_login_otp'),
+   WHATSAPP_TEMPLATE_LANG: z.string().default('en'),
+ 
++  FAST2SMS_API_KEY: z.string().default(''),
++  FAST2SMS_WA_PHONE_NUMBER_ID: z.string().default(''),
++  // Template name → Fast2SMS message ID, e.g. "parosa_login_otp=12,parosa_order_placed=13"
++  FAST2SMS_WA_TEMPLATES: z.string().default(''),
+   MSG91_AUTH_KEY: z.string().default(''),
+   MSG91_OTP_TEMPLATE_ID: z.string().default(''),
+ 
+@@ -121,7 +125,15 @@ function load() {
+       apiVersion: env.WHATSAPP_API_VERSION,
+       otpTemplate: env.WHATSAPP_OTP_TEMPLATE,
+       lang: env.WHATSAPP_TEMPLATE_LANG,
+-      enabled: Boolean(env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID),
++      enabled: Boolean(env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID) || Boolean(env.FAST2SMS_API_KEY && env.FAST2SMS_WA_PHONE_NUMBER_ID),
++      provider: env.FAST2SMS_API_KEY && env.FAST2SMS_WA_PHONE_NUMBER_ID ? 'fast2sms' : 'meta',
++    },
++    fast2sms: {
++      apiKey: env.FAST2SMS_API_KEY,
++      phoneNumberId: env.FAST2SMS_WA_PHONE_NUMBER_ID,
++      templates: Object.fromEntries(
++        env.FAST2SMS_WA_TEMPLATES.split(/[,\n]/).map((pair) => pair.split('=').map((x) => x.trim())).filter(([k, v]) => k && v),
++      ),
+     },
+     sms: { authKey: env.MSG91_AUTH_KEY, otpTemplateId: env.MSG91_OTP_TEMPLATE_ID },
+     shiprocket: {
+diff --git a/server/lib/whatsapp.js b/server/lib/whatsapp.js
+index 703f8c3..13e4ac0 100644
+--- a/server/lib/whatsapp.js
++++ b/server/lib/whatsapp.js
+@@ -1,10 +1,47 @@
+-// WhatsApp Cloud API (Meta). Only pre-approved templates can be sent to users who
+-// have not messaged the business in the last 24h, so every message here is a template.
++// WhatsApp templates, sent through Fast2SMS (when FAST2SMS_API_KEY and FAST2SMS_WA_PHONE_NUMBER_ID
++// are set) or directly through Meta's WhatsApp Cloud API. Only pre-approved templates can be sent
++// to users who have not messaged the business in the last 24h, so every message here is a template.
+ import config from '../config.js';
+ import { capture } from './outbox.js';
++import logger from './logger.js';
++
++const OTP_TEMPLATE = 'parosa_login_otp';
++
++// Can the login code go out on WhatsApp? With Fast2SMS this needs the OTP template's ID.
++export const whatsappOtpReady = () =>
++  config.whatsapp.enabled && (config.whatsapp.provider !== 'fast2sms' || Boolean(config.fast2sms.templates[OTP_TEMPLATE]));
+ 
+ // "WhatsApp" in the login screen means "a code to your mobile": WhatsApp, or SMS when set up.
+-export const whatsappAvailable = () => config.whatsapp.enabled || Boolean(config.sms?.authKey && config.sms?.otpTemplateId) || !config.isProd;
++export const whatsappAvailable = () => whatsappOtpReady() || Boolean(config.sms?.authKey && config.sms?.otpTemplateId) || !config.isProd;
++
++// Fast2SMS WhatsApp API: GET https://www.fast2sms.com/dev/whatsapp with the API key in the
++// Authorization header; message_id = the approved template's ID in the Fast2SMS panel,
++// numbers = 10-digit Indian mobile, variables_values = template variables joined by "|".
++async function sendFast2sms(e164, template, params) {
++  const messageId = config.fast2sms.templates[template];
++  if (!messageId) {
++    logger.warn({ template }, 'Fast2SMS: no message ID set for this template in FAST2SMS_WA_TEMPLATES, not sent');
++    return { id: null, skipped: true };
++  }
++  const digits = e164.replace(/\D/g, '');
++  if (!/^91\d{10}$/.test(digits)) throw new Error('Fast2SMS WhatsApp sends only to Indian (+91) mobile numbers');
++  const q = new URLSearchParams({
++    message_id: String(messageId),
++    phone_number_id: config.fast2sms.phoneNumberId,
++    numbers: digits.slice(2),
++  });
++  if (params.length) q.set('variables_values', params.map((p) => String(p).replace(/\|/g, '/').slice(0, 500)).join('|'));
++  const res = await fetch(`https://www.fast2sms.com/dev/whatsapp?${q}`, {
++    headers: { Authorization: config.fast2sms.apiKey },
++    signal: AbortSignal.timeout(10_000),
++  });
++  const data = await res.json().catch(() => ({}));
++  if (!res.ok || data?.status === false || data?.return === false) {
++    const detail = typeof data?.message === 'string' ? data.message : Array.isArray(data?.message) ? data.message.join('; ') : 'unknown error';
++    throw new Error(`Fast2SMS WhatsApp send failed (${res.status}): ${detail}`);
++  }
++  return { id: data?.request_id || null };
++}
+ 
+ async function post(body) {
+   const url = `https://graph.facebook.com/${config.whatsapp.apiVersion}/${config.whatsapp.phoneNumberId}/messages`;
+@@ -32,6 +69,11 @@ export async function sendWhatsappOtp(phone, code) {
+     capture({ channel: 'whatsapp', to: phone, text: `Parosa login code: ${code}` });
+     return { id: `dev-${Date.now()}` };
+   }
++  if (config.whatsapp.provider === 'fast2sms') {
++    const r = await sendFast2sms(phone, OTP_TEMPLATE, [code]);
++    if (r.skipped) throw new Error('WhatsApp login code template is not set up');
++    return r;
++  }
+   return post({
+     messaging_product: 'whatsapp',
+     to: toWa(phone),
+@@ -54,6 +96,7 @@ export async function sendWhatsappTemplate(phone, template, params = [], fallbac
+     capture({ channel: 'whatsapp', to: phone, text: fallbackText || `${template}: ${params.join(' | ')}` });
+     return { id: `dev-${Date.now()}` };
+   }
++  if (config.whatsapp.provider === 'fast2sms') return sendFast2sms(phone, template, params);
+   return post({
+     messaging_product: 'whatsapp',
+     to: toWa(phone),
+diff --git a/server/routes/api.js b/server/routes/api.js
+index 26fb795..8714c7c 100644
+--- a/server/routes/api.js
++++ b/server/routes/api.js
+@@ -10,7 +10,7 @@ import { requireAuth, SESSION_COOKIE, CART_COOKIE, cookieOptions } from '../midd
+ import { authLimiter, checkoutLimiter, couponLimiter, formLimiter } from '../middleware/rateLimits.js';
+ import { badRequest, notFound, forbidden } from '../lib/errors.js';
+ import { imageUpload, savePrivatePhoto, saveReviewPhoto, deleteReviewPhotos, PRIVATE_DIR } from '../lib/uploads.js';
+-import { whatsappAvailable } from '../lib/whatsapp.js';
++import { whatsappAvailable, whatsappOtpReady } from '../lib/whatsapp.js';
+ import { smsAvailable } from '../lib/sms.js';
+ import {
+   requestOtp, loginWithOtp, createSession, revokeSession, revokeAllSessions, verifyAdminTotp, startAdminTotpSetup, verifyContact, checkOtp,
+@@ -69,7 +69,7 @@ function serializeUser(u, session) {
+ 
+ // "whatsapp" is the mobile-number channel; mobileVia says how the code arrives.
+ r.get('/auth/options', (_req, res) => {
+-  const via = [config.whatsapp.enabled || !config.isProd ? 'whatsapp' : null, smsAvailable() ? 'sms' : null].filter(Boolean);
++  const via = [whatsappOtpReady() || !config.isProd ? 'whatsapp' : null, smsAvailable() ? 'sms' : null].filter(Boolean);
+   res.json({ email: true, whatsapp: whatsappAvailable(), mobileVia: via });
+ });
+ 
+diff --git a/server/services/auth.js b/server/services/auth.js
+index e958db2..a552d20 100644
+--- a/server/services/auth.js
++++ b/server/services/auth.js
+@@ -8,7 +8,7 @@ import { OtpChallenge, Session, User, sequelize } from '../models/index.js';
+ import { hmac, otpCode, randomToken, safeEqual } from '../lib/crypto.js';
+ import { badRequest, forbidden, tooMany, unauthorized } from '../lib/errors.js';
+ import { sendMail } from '../lib/mailer.js';
+-import { sendWhatsappOtp } from '../lib/whatsapp.js';
++import { sendWhatsappOtp, whatsappOtpReady } from '../lib/whatsapp.js';
+ import { sendSmsOtp, smsAvailable } from '../lib/sms.js';
+ import logger from '../lib/logger.js';
+ 
+@@ -75,7 +75,7 @@ export async function requestOtp({ channel, destination, purpose = 'login', ip }
+     } else {
+       // Mobile code: WhatsApp when set up, SMS when set up; at least one must reach the phone.
+       const tries = [];
+-      if (config.whatsapp.enabled || (!config.isProd && !smsAvailable())) tries.push(sendWhatsappOtp(destination, code));
++      if (whatsappOtpReady() || (!config.isProd && !smsAvailable())) tries.push(sendWhatsappOtp(destination, code));
+       if (smsAvailable()) tries.push(sendSmsOtp(destination, code));
+       const results = await Promise.allSettled(tries);
+       if (!results.some((r) => r.status === 'fulfilled')) throw results.find((r) => r.status === 'rejected')?.reason || new Error('No mobile channel configured');
+diff --git a/server/services/notifications.js b/server/services/notifications.js
+index 2bb8063..95de978 100644
+--- a/server/services/notifications.js
++++ b/server/services/notifications.js
+@@ -80,7 +80,7 @@ export async function deliver(orderId, event) {
+   if (wa && phone && settings.notifications.whatsappEnabled) {
+     try {
+       const r = await sendWhatsappTemplate(phone, wa.name, wa.params(order, name), `${copy?.subject}. ${url}`);
+-      await log({ user_id: order.user_id, order_id: order.id, channel: 'whatsapp', template: event, status: 'sent', provider_message_id: r.id, sent_at: new Date() });
++      await log({ user_id: order.user_id, order_id: order.id, channel: 'whatsapp', template: event, status: r.skipped ? 'skipped' : 'sent', provider_message_id: r.id, sent_at: new Date() });
+     } catch (err) {
+       await log({ user_id: order.user_id, order_id: order.id, channel: 'whatsapp', template: event, status: 'failed', error: err.message.slice(0, 300) });
+     }
+diff --git a/server/services/reminders.js b/server/services/reminders.js
+index 3bdf0db..4c72e61 100644
+--- a/server/services/reminders.js
++++ b/server/services/reminders.js
+@@ -75,7 +75,7 @@ export async function sendReminder(user, kind, { subject, lead, lines, cta, path
+   if (wa && user?.phone && user.phone_verified_at && settings.notifications.whatsappEnabled) {
+     try {
+       const r = await sendWhatsappTemplate(user.phone, wa.name, waParams || [firstName(user)], `${subject}. ${url}`);
+-      await Notification.create({ user_id: user.id, order_id: orderId, channel: 'whatsapp', template: kind, status: 'sent', provider_message_id: r.id, sent_at: new Date() });
++      await Notification.create({ user_id: user.id, order_id: orderId, channel: 'whatsapp', template: kind, status: r.skipped ? 'skipped' : 'sent', provider_message_id: r.id, sent_at: new Date() });
+       sent = true;
+     } catch (err) {
+       await Notification.create({ user_id: user.id, order_id: orderId, channel: 'whatsapp', template: kind, status: 'failed', error: String(err.message).slice(0, 300) }).catch(() => {});
+diff --git a/test/fast2sms.test.js b/test/fast2sms.test.js
+new file mode 100644
+index 0000000..e0a60bd
+--- /dev/null
++++ b/test/fast2sms.test.js
+@@ -0,0 +1,56 @@
++import { describe, it, expect, vi, afterEach, beforeAll } from 'vitest';
++import config from '../server/config.js';
++import { sendWhatsappTemplate, sendWhatsappOtp, whatsappOtpReady } from '../server/lib/whatsapp.js';
++
++const saved = {};
++beforeAll(() => {
++  saved.isProd = config.isProd;
++  saved.whatsapp = { ...config.whatsapp };
++  saved.fast2sms = config.fast2sms;
++});
++afterEach(() => {
++  vi.unstubAllGlobals();
++  config.isProd = saved.isProd;
++  Object.assign(config.whatsapp, saved.whatsapp);
++  config.fast2sms = saved.fast2sms;
++});
++
++function useFast2sms(templates) {
++  config.whatsapp.enabled = true;
++  config.whatsapp.provider = 'fast2sms';
++  config.fast2sms = { apiKey: 'test-key', phoneNumberId: '5795', templates };
++}
++
++describe('Fast2SMS WhatsApp', () => {
++  it('sends a template with the ID, 10-digit number and pipe-joined variables', async () => {
++    useFast2sms({ parosa_order_placed: '13' });
++    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ status: true, message: 'Message sent successfully', request_id: 'abc' }), { status: 200 }));
++    vi.stubGlobal('fetch', fetchMock);
++    const r = await sendWhatsappTemplate('+919876543210', 'parosa_order_placed', ['Asha', 'PRS-1', '₹319.00 | x']);
++    expect(r.id).toBe('abc');
++    const [url, opts] = fetchMock.mock.calls[0];
++    const u = new URL(url);
++    expect(u.origin + u.pathname).toBe('https://www.fast2sms.com/dev/whatsapp');
++    expect(u.searchParams.get('message_id')).toBe('13');
++    expect(u.searchParams.get('phone_number_id')).toBe('5795');
++    expect(u.searchParams.get('numbers')).toBe('9876543210');
++    expect(u.searchParams.get('variables_values')).toBe('Asha|PRS-1|₹319.00 / x');
++    expect(opts.headers.Authorization).toBe('test-key');
++  });
++
++  it('skips templates without an ID and reports provider errors', async () => {
++    useFast2sms({ parosa_login_otp: '12' });
++    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ status: false, message: 'Invalid template' }), { status: 400 }));
++    vi.stubGlobal('fetch', fetchMock);
++    expect((await sendWhatsappTemplate('+919876543210', 'parosa_cart_reminder', ['A'])).skipped).toBe(true);
++    expect(fetchMock).not.toHaveBeenCalled();
++    await expect(sendWhatsappOtp('+919876543210', '123456')).rejects.toThrow(/Invalid template/);
++  });
++
++  it('only offers WhatsApp login codes when the OTP template ID is set', () => {
++    useFast2sms({});
++    expect(whatsappOtpReady()).toBe(false);
++    useFast2sms({ parosa_login_otp: '12' });
++    expect(whatsappOtpReady()).toBe(true);
++  });
++});
+-- 
+2.43.0
+
