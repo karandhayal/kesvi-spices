@@ -75,7 +75,7 @@ export async function sendReminder(user, kind, { subject, lead, lines, cta, path
   if (wa && user?.phone && user.phone_verified_at && settings.notifications.whatsappEnabled) {
     try {
       const r = await sendWhatsappTemplate(user.phone, wa.name, waParams || [firstName(user)], `${subject}. ${url}`);
-      await Notification.create({ user_id: user.id, order_id: orderId, channel: 'whatsapp', template: kind, status: 'sent', provider_message_id: r.id, sent_at: new Date() });
+      await Notification.create({ user_id: user.id, order_id: orderId, channel: 'whatsapp', template: kind, status: r.skipped ? 'skipped' : 'sent', provider_message_id: r.id, sent_at: new Date() });
       sent = true;
     } catch (err) {
       await Notification.create({ user_id: user.id, order_id: orderId, channel: 'whatsapp', template: kind, status: 'failed', error: String(err.message).slice(0, 300) }).catch(() => {});

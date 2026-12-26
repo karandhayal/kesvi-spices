@@ -90,10 +90,20 @@ Razorpay → Settings → Webhooks → Add:
 
 Make one real ₹1 test payment after launch and refund it from the admin.
 
-## 6. WhatsApp (login codes and order updates)
+## 6. WhatsApp (login codes and order updates) through Fast2SMS
 
-Meta Business Manager → WhatsApp → API setup: get a permanent access token (`WHATSAPP_TOKEN`) and the phone number ID
-(`WHATSAPP_PHONE_NUMBER_ID`). Create and get approved these templates (language `en`):
+1. Fast2SMS panel → WhatsApp: connect your WhatsApp Business number (Facebook login).
+2. Create the templates below and wait for approval. Each approved template gets a **message ID** in the panel.
+3. Set in Hostinger:
+   - `FAST2SMS_API_KEY`: panel → Settings → API key
+   - `FAST2SMS_WA_PHONE_NUMBER_ID`: the phone number ID of your connected WhatsApp number (shown in the panel's API section)
+   - `FAST2SMS_WA_TEMPLATES`: template name = message ID, comma-separated, e.g.
+     `parosa_login_otp=12,parosa_order_placed=13,parosa_order_shipped=14`
+   A template left out of this list is simply not sent (the email still goes). Mobile login appears only once
+   `parosa_login_otp` is in the list.
+
+The variables `{{1}}`, `{{2}}`… must be in the order shown. Do not add URL buttons with variables; the site does not fill them.
+(Direct Meta Cloud API also works instead: set `WHATSAPP_TOKEN` and `WHATSAPP_PHONE_NUMBER_ID` and leave the Fast2SMS ones empty.)
 
 | Template | Category | Body (example) |
 |---|---|---|
@@ -114,7 +124,6 @@ Reminder templates (category **Marketing**; only sent to customers who have not 
 | `parosa_review_request` | Hi {{1}}, how was your order {{2}}? Tell other families in a review. |
 | `parosa_reorder_reminder` | Hi {{1}}, time to restock {{2}}? Reorder in one tap from My Orders. |
 
-Each order message can include a URL button to `https://parosa.co.in/account/orders/{{1}}` if you add one.
 
 ## 6b. SMS login codes (optional, MSG91)
 

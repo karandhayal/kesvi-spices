@@ -44,6 +44,10 @@ const schema = z.object({
   WHATSAPP_OTP_TEMPLATE: z.string().default('parosa_login_otp'),
   WHATSAPP_TEMPLATE_LANG: z.string().default('en'),
 
+  FAST2SMS_API_KEY: z.string().default(''),
+  FAST2SMS_WA_PHONE_NUMBER_ID: z.string().default(''),
+  // Template name → Fast2SMS message ID, e.g. "parosa_login_otp=12,parosa_order_placed=13"
+  FAST2SMS_WA_TEMPLATES: z.string().default(''),
   MSG91_AUTH_KEY: z.string().default(''),
   MSG91_OTP_TEMPLATE_ID: z.string().default(''),
 
@@ -121,7 +125,15 @@ function load() {
       apiVersion: env.WHATSAPP_API_VERSION,
       otpTemplate: env.WHATSAPP_OTP_TEMPLATE,
       lang: env.WHATSAPP_TEMPLATE_LANG,
-      enabled: Boolean(env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID),
+      enabled: Boolean(env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID) || Boolean(env.FAST2SMS_API_KEY && env.FAST2SMS_WA_PHONE_NUMBER_ID),
+      provider: env.FAST2SMS_API_KEY && env.FAST2SMS_WA_PHONE_NUMBER_ID ? 'fast2sms' : 'meta',
+    },
+    fast2sms: {
+      apiKey: env.FAST2SMS_API_KEY,
+      phoneNumberId: env.FAST2SMS_WA_PHONE_NUMBER_ID,
+      templates: Object.fromEntries(
+        env.FAST2SMS_WA_TEMPLATES.split(/[,\n]/).map((pair) => pair.split('=').map((x) => x.trim())).filter(([k, v]) => k && v),
+      ),
     },
     sms: { authKey: env.MSG91_AUTH_KEY, otpTemplateId: env.MSG91_OTP_TEMPLATE_ID },
     shiprocket: {

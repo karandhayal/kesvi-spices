@@ -80,7 +80,7 @@ export async function deliver(orderId, event) {
   if (wa && phone && settings.notifications.whatsappEnabled) {
     try {
       const r = await sendWhatsappTemplate(phone, wa.name, wa.params(order, name), `${copy?.subject}. ${url}`);
-      await log({ user_id: order.user_id, order_id: order.id, channel: 'whatsapp', template: event, status: 'sent', provider_message_id: r.id, sent_at: new Date() });
+      await log({ user_id: order.user_id, order_id: order.id, channel: 'whatsapp', template: event, status: r.skipped ? 'skipped' : 'sent', provider_message_id: r.id, sent_at: new Date() });
     } catch (err) {
       await log({ user_id: order.user_id, order_id: order.id, channel: 'whatsapp', template: event, status: 'failed', error: err.message.slice(0, 300) });
     }

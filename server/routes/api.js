@@ -10,7 +10,7 @@ import { requireAuth, SESSION_COOKIE, CART_COOKIE, cookieOptions } from '../midd
 import { authLimiter, checkoutLimiter, couponLimiter, formLimiter } from '../middleware/rateLimits.js';
 import { badRequest, notFound, forbidden } from '../lib/errors.js';
 import { imageUpload, savePrivatePhoto, saveReviewPhoto, deleteReviewPhotos, PRIVATE_DIR } from '../lib/uploads.js';
-import { whatsappAvailable } from '../lib/whatsapp.js';
+import { whatsappAvailable, whatsappOtpReady } from '../lib/whatsapp.js';
 import { smsAvailable } from '../lib/sms.js';
 import {
   requestOtp, loginWithOtp, createSession, revokeSession, revokeAllSessions, verifyAdminTotp, startAdminTotpSetup, verifyContact, checkOtp,
@@ -69,7 +69,7 @@ function serializeUser(u, session) {
 
 // "whatsapp" is the mobile-number channel; mobileVia says how the code arrives.
 r.get('/auth/options', (_req, res) => {
-  const via = [config.whatsapp.enabled || !config.isProd ? 'whatsapp' : null, smsAvailable() ? 'sms' : null].filter(Boolean);
+  const via = [whatsappOtpReady() || !config.isProd ? 'whatsapp' : null, smsAvailable() ? 'sms' : null].filter(Boolean);
   res.json({ email: true, whatsapp: whatsappAvailable(), mobileVia: via });
 });
 

@@ -8,7 +8,7 @@ import { OtpChallenge, Session, User, sequelize } from '../models/index.js';
 import { hmac, otpCode, randomToken, safeEqual } from '../lib/crypto.js';
 import { badRequest, forbidden, tooMany, unauthorized } from '../lib/errors.js';
 import { sendMail } from '../lib/mailer.js';
-import { sendWhatsappOtp } from '../lib/whatsapp.js';
+import { sendWhatsappOtp, whatsappOtpReady } from '../lib/whatsapp.js';
 import { sendSmsOtp, smsAvailable } from '../lib/sms.js';
 import logger from '../lib/logger.js';
 
@@ -75,7 +75,7 @@ export async function requestOtp({ channel, destination, purpose = 'login', ip }
     } else {
       // Mobile code: WhatsApp when set up, SMS when set up; at least one must reach the phone.
       const tries = [];
-      if (config.whatsapp.enabled || (!config.isProd && !smsAvailable())) tries.push(sendWhatsappOtp(destination, code));
+      if (whatsappOtpReady() || (!config.isProd && !smsAvailable())) tries.push(sendWhatsappOtp(destination, code));
       if (smsAvailable()) tries.push(sendSmsOtp(destination, code));
       const results = await Promise.allSettled(tries);
       if (!results.some((r) => r.status === 'fulfilled')) throw results.find((r) => r.status === 'rejected')?.reason || new Error('No mobile channel configured');
