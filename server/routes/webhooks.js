@@ -50,15 +50,26 @@ r.post('/razorpay', express.raw({ type: 'application/json', limit: '256kb' }), a
   res.json({ ok: true });
 });
 
-r.post('/shiprocket', express.json({ limit: '256kb' }), async (req, res) => {
+// Shiprocket refuses webhook URLs that contain "shiprocket", "kartrocket", "sr" or "kr",
+// so the address given to Shiprocket is /api/webhooks/courier-tracking. The old path stays
+// as an alias. When Shiprocket checks a new webhook it sends a request with no shipment in
+// it; that gets a 200 so the webhook can be saved, but nothing is processed without the token.
+async function trackingWebhook(req, res) {
   const token = req.get('x-api-key') || '';
-  if (!config.shiprocket.webhookToken || !safeEqual(token, config.shiprocket.webhookToken)) return res.status(401).json({ error: 'unauthorized' });
+  const authorised = Boolean(config.shiprocket.webhookToken) && safeEqual(token, config.shiprocket.webhookToken);
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const hasShipment = Boolean(body.awb || body.awb_code || body.shipment_id || body.order_id);
+  if (!hasShipment) return res.json({ ok: true });
+  if (!authorised) return res.status(401).json({ error: 'unauthorized' });
   try {
-    await processTrackingPayload(req.body, 'webhook');
+    await processTrackingPayload(body, 'webhook');
   } catch (err) {
-    logger.error({ err: err.message }, 'shiprocket webhook failed');
+    logger.error({ err: err.message }, 'courier tracking webhook failed');
   }
   res.json({ ok: true });
-});
+}
+const trackingJson = express.json({ limit: '256kb', type: () => true });
+r.post('/courier-tracking', trackingJson, trackingWebhook);
+r.post('/shiprocket', trackingJson, trackingWebhook);
 
 export default r;

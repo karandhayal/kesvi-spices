@@ -339,6 +339,9 @@ describe('checkout, COD and orders', () => {
 
     // Webhook needs the token.
     await request(app).post('/api/webhooks/shiprocket').send({ awb: 'AWB123456', current_status: 'DELIVERED' }).expect(401);
+    await request(app).post('/api/webhooks/courier-tracking').send({ awb: 'AWB123456', current_status: 'DELIVERED' }).expect(401);
+    await request(app).post('/api/webhooks/courier-tracking').send({}).expect(200);
+    await request(app).post('/api/webhooks/courier-tracking').expect(200);
     await processTrackingPayload({ awb: 'AWB123456', shipment_status: 'OUT FOR DELIVERY', scans: [{ date: '2026-11-14 09:10:00', activity: 'Out for delivery', location: 'Jaipur', 'sr-status-label': 'OUT FOR DELIVERY' }] });
     await request(app).post('/api/webhooks/shiprocket').set('x-api-key', 'sr-token').send({ awb: 'AWB123456', shipment_status: 'DELIVERED', scans: [{ date: '2026-11-14 15:00:00', activity: 'Delivered', location: 'Jaipur', 'sr-status-label': 'DELIVERED' }] }).expect(200);
 

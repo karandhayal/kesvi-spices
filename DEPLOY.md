@@ -121,7 +121,7 @@ Airtel), get an OTP content template approved, add it in MSG91 → OTP → Templ
 
 Shiprocket → Settings → API → create an **API user** (not your main login) → `SHIPROCKET_EMAIL`/`SHIPROCKET_PASSWORD`.
 Settings → Pickup addresses: the pickup location name must match *Admin → Settings → Shipping → pickup location name*.
-Webhook (Settings → API → Webhooks): URL `https://parosa.co.in/api/webhooks/shiprocket`, token = a random string also set
+Webhook (Settings → API → Webhooks): URL `https://parosa.co.in/api/webhooks/courier-tracking` (Shiprocket rejects URLs containing "shiprocket", "kartrocket", "sr" or "kr"), token = a random string also set
 as `SHIPROCKET_WEBHOOK_TOKEN`. Tracking is also polled hourly in case a webhook is missed.
 
 Admin → Shipping uses three more Shiprocket calls: NDR action (`POST /ndr/{awb}/action`), return order

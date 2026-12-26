@@ -21,7 +21,7 @@ const INTEGRATIONS = [
   { key: 'email', label: 'Email', off: 'Login codes and order emails are not sent. Set SMTP_HOST, SMTP_USER, SMTP_PASS and MAIL_FROM.' },
   { key: 'whatsapp', label: 'WhatsApp', off: 'WhatsApp login and updates are off. Needs WHATSAPP_TOKEN and WHATSAPP_PHONE_NUMBER_ID from Meta Business.' },
   { key: 'shiprocket', label: 'Shiprocket', off: 'Ship orders by entering the courier and AWB by hand. Set SHIPROCKET_EMAIL and SHIPROCKET_PASSWORD (an API user) to book couriers from here.' },
-  { key: 'shiprocketWebhook', label: 'Shiprocket tracking webhook', off: 'Tracking updates only when you press Refresh. In Shiprocket → Webhooks, point to /api/webhooks/shiprocket with the token in SHIPROCKET_WEBHOOK_TOKEN.' },
+  { key: 'shiprocketWebhook', label: 'Shiprocket tracking webhook', off: 'Tracking updates only when you press Refresh. In Shiprocket → Webhooks, point to /api/webhooks/courier-tracking with the token in SHIPROCKET_WEBHOOK_TOKEN.' },
 ];
 
 const isToday = (d) => new Date(d).toDateString() === new Date().toDateString();
