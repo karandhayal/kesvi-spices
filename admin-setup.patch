@@ -1,0 +1,253 @@
+From db82b48c053665aae4087611015f9f4d247f9ba7 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 18:42:34 +0530
+Subject: [PATCH] Admin: owner email becomes admin on login (ADMIN_OWNER_EMAIL)
+ with one-time authenticator setup in the browser
+
+---
+ DEPLOY.md                   |  7 +++++-
+ app/routes/admin/layout.jsx | 32 ++++++++++++++++++++++---
+ server/config.js            |  2 ++
+ server/routes/api.js        | 15 +++++++++++-
+ server/services/auth.js     | 15 +++++++++++-
+ test/owner-setup.test.js    | 48 +++++++++++++++++++++++++++++++++++++
+ 6 files changed, 113 insertions(+), 6 deletions(-)
+ create mode 100644 test/owner-setup.test.js
+
+diff --git a/DEPLOY.md b/DEPLOY.md
+index 33ad2fa..13dacf0 100644
+--- a/DEPLOY.md
++++ b/DEPLOY.md
+@@ -59,7 +59,12 @@ The app refuses to start in production if a required value is missing, and print
+ 
+ ## 4. First start, admin account, catalogue
+ 
+-After the first successful deploy, open the Hostinger terminal (or SSH) in the app folder:
++**Easiest way to make the first admin (no terminal):** in Hostinger's environment variables set
++`ADMIN_OWNER_EMAIL` to your email. Go to `/login`, sign in with that email, then open `/admin`. The dashboard shows a
++one-time authenticator setup: add the key to Google Authenticator / Microsoft Authenticator / Authy and enter the
++6-digit code. After that the setup screen is closed for good; only the script below (`--reset-totp`) can replace it.
++
++Or, from the Hostinger terminal (or SSH) in the app folder:
+ 
+ ```
+ npm run seed:catalogue                       # categories + products (stock 0)
+diff --git a/app/routes/admin/layout.jsx b/app/routes/admin/layout.jsx
+index 8f260cf..fb5bdd5 100644
+--- a/app/routes/admin/layout.jsx
++++ b/app/routes/admin/layout.jsx
+@@ -114,8 +114,16 @@ function Gate({ title, children }) {
+   );
+ }
+ 
+-function MfaForm({ onDone, onLogout }) {
++function MfaForm({ onDone, onLogout, setup = false }) {
+   const [code, setCode] = useState('');
++  const [secret, setSecret] = useState(null);
++  const [setupError, setSetupError] = useState('');
++  useEffect(() => {
++    if (!setup) return;
++    api('/auth/admin/mfa/setup', { method: 'POST' })
++      .then(setSecret)
++      .catch((err) => setSetupError(err.message));
++  }, [setup]);
+   const [error, setError] = useState('');
+   const [busy, setBusy] = useState(false);
+   const ref = useRef(null);
+@@ -136,7 +144,25 @@ function MfaForm({ onDone, onLogout }) {
+     }
+   };
+   return (
+-    <Gate title="Enter the 6-digit code from your authenticator app">
++    <Gate title={setup ? 'Set up your authenticator app' : 'Enter the 6-digit code from your authenticator app'}>
++      {setup ? (
++        <div className="mt-4 text-[0.9375rem] text-slate">
++          <p>The dashboard needs a second code from an app on your phone, so a stolen email login is not enough to get in. This is a one-time setup.</p>
++          <ol className="mt-3 list-decimal space-y-1 pl-5">
++            <li>Install Google Authenticator, Microsoft Authenticator or Authy.</li>
++            <li>In the app, choose <strong>Add account → Enter a setup key</strong> (type: time based) and enter the key below. On this phone you can tap “Open in authenticator app” instead.</li>
++            <li>Type the 6-digit code the app shows.</li>
++          </ol>
++          {setupError ? <p className="field-error mt-3" role="alert">{setupError}</p> : null}
++          {secret ? (
++            <div className="mt-3 rounded-lg border border-rule p-3">
++              <p className="text-[0.8125rem]">Setup key (keep it private)</p>
++              <p className="tnum mt-1 break-all font-mono text-[1rem] font-semibold">{secret.setupKey.replace(/(.{4})/g, '$1 ').trim()}</p>
++              <a href={secret.uri} className="mt-2 inline-flex min-h-11 items-center font-medium underline">Open in authenticator app</a>
++            </div>
++          ) : !setupError ? <p className="mt-3">Preparing your key…</p> : null}
++        </div>
++      ) : null}
+       <form onSubmit={submit} className="mt-5" noValidate>
+         <label htmlFor="mfa" className="label">Code</label>
+         <input
+@@ -234,7 +260,7 @@ export default function AdminLayout() {
+       </Gate>
+     );
+   }
+-  if (!me.user.mfaVerified) return <MfaForm onDone={loadMe} onLogout={logout} />;
++  if (!me.user.mfaVerified) return <MfaForm onDone={loadMe} onLogout={logout} setup={Boolean(me.user.mfaSetupNeeded)} />;
+ 
+   const owner = me.user.role === 'admin';
+   return (
+diff --git a/server/config.js b/server/config.js
+index bcf7031..10ae1e5 100644
+--- a/server/config.js
++++ b/server/config.js
+@@ -52,6 +52,7 @@ const schema = z.object({
+   SHIPROCKET_WEBHOOK_TOKEN: z.string().default(''),
+ 
+   ADMIN_ALERT_EMAIL: z.string().default(''),
++  ADMIN_OWNER_EMAIL: z.string().default(''),
+   LOG_LEVEL: z.string().default('info'),
+   JOBS_ENABLED: z.string().default('true'),
+ });
+@@ -130,6 +131,7 @@ function load() {
+       enabled: Boolean(env.SHIPROCKET_EMAIL && env.SHIPROCKET_PASSWORD),
+     },
+     adminAlertEmail: env.ADMIN_ALERT_EMAIL,
++    ownerEmail: env.ADMIN_OWNER_EMAIL.trim().toLowerCase(),
+   };
+ }
+ 
+diff --git a/server/routes/api.js b/server/routes/api.js
+index 6fac5a3..26fb795 100644
+--- a/server/routes/api.js
++++ b/server/routes/api.js
+@@ -13,7 +13,7 @@ import { imageUpload, savePrivatePhoto, saveReviewPhoto, deleteReviewPhotos, PRI
+ import { whatsappAvailable } from '../lib/whatsapp.js';
+ import { smsAvailable } from '../lib/sms.js';
+ import {
+-  requestOtp, loginWithOtp, createSession, revokeSession, revokeAllSessions, verifyAdminTotp, verifyContact, checkOtp,
++  requestOtp, loginWithOtp, createSession, revokeSession, revokeAllSessions, verifyAdminTotp, startAdminTotpSetup, verifyContact, checkOtp,
+ } from '../services/auth.js';
+ import { Address, Cart, Lead, Order, OrderItem, Product, ReturnRequest, Store, User, sequelize } from '../models/index.js';
+ import { listCategories, listProducts, getProductBySlug, suggest, productsBySlugs, SORTS } from '../services/catalogue.js';
+@@ -61,6 +61,7 @@ function serializeUser(u, session) {
+     role: u.role,
+     isStaff: ['admin', 'staff'].includes(u.role),
+     mfaVerified: Boolean(session?.mfa_verified_at),
++    mfaSetupNeeded: ['admin', 'staff'].includes(u.role) && !u.totp_enabled_at,
+     marketingOptIn: Boolean(u.marketing_opt_in),
+     createdAt: u.created_at,
+   };
+@@ -85,6 +86,12 @@ r.post(
+   wrap(async (req, res) => {
+     const destination = (req.body.channel === 'email' ? v.email : v.phone).parse(req.body.destination);
+     const { user, isNew } = await loginWithOtp({ channel: req.body.channel, destination, code: req.body.code });
++    // The owner's email (ADMIN_OWNER_EMAIL, set in the hosting panel) becomes an admin on an email login;
++    // the admin dashboard then asks them to set up an authenticator app before anything opens.
++    if (req.body.channel === 'email' && config.ownerEmail && user.email?.toLowerCase() === config.ownerEmail && user.role !== 'admin') {
++      await user.update({ role: 'admin', status: 'active' });
++      await audit({ user, ip: req.ip }, 'auth.owner_promoted', { entityType: 'user', entityId: user.id });
++    }
+     if (req.session) await revokeSession(req.session.id); // rotate on login
+     const { token, maxAgeMs } = await createSession(user, { ip: req.ip, userAgent: req.get('user-agent') });
+     res.cookie(SESSION_COOKIE, token, cookieOptions(maxAgeMs));
+@@ -104,6 +111,12 @@ r.post(
+   }),
+ );
+ 
++r.post('/auth/admin/mfa/setup', authLimiter, requireAuth, wrap(async (req, res) => {
++  const out = await startAdminTotpSetup(req.session);
++  await audit(req, 'auth.mfa_setup_started', { entityType: 'user', entityId: req.user.id });
++  res.json(out);
++}));
++
+ r.post('/auth/admin/mfa', authLimiter, requireAuth, validate({ body: z.object({ code: z.string().max(10) }).strict() }), wrap(async (req, res) => {
+   await verifyAdminTotp(req.session, req.body.code);
+   await audit(req, 'auth.mfa', { entityType: 'user', entityId: req.user.id });
+diff --git a/server/services/auth.js b/server/services/auth.js
+index e56401f..e958db2 100644
+--- a/server/services/auth.js
++++ b/server/services/auth.js
+@@ -250,7 +250,7 @@ const usedTotp = new Map(); // userId -> last accepted time-step, blocks replay
+ export async function verifyAdminTotp(session, code) {
+   const user = session.user;
+   if (!['admin', 'staff'].includes(user.role)) throw forbidden();
+-  if (!user.totp_secret_enc) throw forbidden('Two-factor authentication is not set up for this account. Run the create-admin script.');
++  if (!user.totp_secret_enc) throw forbidden('Two-factor authentication is not set up for this account yet.');
+   if (!/^\d{6}$/.test(String(code || ''))) throw badRequest('Enter the 6-digit code from your authenticator app.');
+   const totp = new OTPAuth.TOTP({ secret: OTPAuth.Secret.fromBase32(decryptSecret(user.totp_secret_enc)), digits: 6, period: 30 });
+   const delta = totp.validate({ token: String(code), window: 1 });
+@@ -258,10 +258,23 @@ export async function verifyAdminTotp(session, code) {
+   const step = Math.floor(Date.now() / 30_000) + delta;
+   if (usedTotp.get(user.id) === step) throw unauthorized('That code was already used. Wait for the next one.');
+   usedTotp.set(user.id, step);
++  if (!user.totp_enabled_at) await user.update({ totp_enabled_at: new Date() }); // first code confirms the setup
+   await session.update({ mfa_verified_at: new Date() });
+   return true;
+ }
+ 
++// First-time authenticator setup in the browser, for an admin whose authenticator has not been
++// confirmed yet (the owner promoted through ADMIN_OWNER_EMAIL). Once a code has been accepted,
++// setup is closed; replacing it needs the create-admin script with --reset-totp.
++export async function startAdminTotpSetup(session) {
++  const user = session.user;
++  if (!['admin', 'staff'].includes(user.role)) throw forbidden();
++  if (user.totp_enabled_at) throw forbidden('Your authenticator is already set up.');
++  const { base32, uri } = newTotp(user.email || user.phone || `user-${user.id}`);
++  await user.update({ totp_secret_enc: encryptSecret(base32) });
++  return { setupKey: base32, uri };
++}
++
+ function otpEmailHtml(code) {
+   return `<!doctype html><html><body style="margin:0;background:#EEF1F6;font-family:Arial,Helvetica,sans-serif;color:#1D2B4F">
+ <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
+diff --git a/test/owner-setup.test.js b/test/owner-setup.test.js
+new file mode 100644
+index 0000000..835aa93
+--- /dev/null
++++ b/test/owner-setup.test.js
+@@ -0,0 +1,48 @@
++import { describe, it, expect, beforeAll } from 'vitest';
++import * as OTPAuth from 'otpauth';
++import config from '../server/config.js';
++import { setup, client, login, makeAdmin } from './helpers.js';
++
++let app;
++beforeAll(async () => {
++  app = await setup();
++});
++
++describe('owner admin setup from the browser', () => {
++  it('promotes the owner email, sets up the authenticator once, and opens the dashboard', async () => {
++    config.ownerEmail = 'owner@parosa.co.in';
++    const c = client(app);
++    const user = await login(c, 'email', 'owner@parosa.co.in');
++    expect(user.role).toBe('admin');
++    let me = (await c.get('/api/me').expect(200)).body.user;
++    expect(me.mfaSetupNeeded).toBe(true);
++    expect(me.mfaVerified).toBe(false);
++    await c.get('/api/admin/summary').expect(403);
++
++    const { setupKey } = (await c.post('/api/auth/admin/mfa/setup').expect(200)).body;
++    const code = new OTPAuth.TOTP({ secret: OTPAuth.Secret.fromBase32(setupKey), digits: 6, period: 30 }).generate();
++    await c.post('/api/auth/admin/mfa').send({ code }).expect(200);
++    me = (await c.get('/api/me').expect(200)).body.user;
++    expect(me.mfaSetupNeeded).toBe(false);
++    expect(me.mfaVerified).toBe(true);
++    await c.get('/api/admin/summary').expect(200);
++    // Setup is closed once confirmed.
++    await c.post('/api/auth/admin/mfa/setup').expect(403);
++  });
++
++  it('does not promote other emails, and customers cannot start setup', async () => {
++    config.ownerEmail = 'owner@parosa.co.in';
++    const c = client(app);
++    const user = await login(c, 'email', 'someone@example.com');
++    expect(user.role).toBe('customer');
++    await c.post('/api/auth/admin/mfa/setup').expect(403);
++  });
++
++  it('existing admins with an authenticator cannot replace it from the browser', async () => {
++    await makeAdmin('boss@parosa.co.in');
++    const c = client(app);
++    await login(c, 'email', 'boss@parosa.co.in');
++    await c.post('/api/auth/admin/mfa/setup').expect(403);
++    config.ownerEmail = '';
++  });
++});
+-- 
+2.43.0
+
