@@ -247,3 +247,16 @@
 
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 160ms; }
 ::view-transition-group(*) { animation-duration: var(--dur-3); animation-timing-function: var(--ease-out); }
+
+/* Page-to-page loading bar (NavProgress). */
+.nav-progress {
+  position: fixed; inset: 0 0 auto 0; z-index: 200; height: 3px; pointer-events: none;
+  background: linear-gradient(90deg, var(--color-haldi), var(--color-sarson), var(--color-mirch));
+  transform-origin: left; transform: scaleX(0); opacity: 0;
+  transition: transform 200ms ease-out, opacity 300ms ease-out 150ms;
+}
+.nav-progress.is-on { opacity: 1; transition: opacity 0ms; animation: nav-progress 8s cubic-bezier(.1,.7,.2,1) forwards; }
+@keyframes nav-progress { from { transform: scaleX(0.05); } to { transform: scaleX(0.92); } }
+@media (prefers-reduced-motion: reduce) {
+  .nav-progress.is-on { animation: none; transform: scaleX(1); opacity: .7; }
+}

@@ -7,6 +7,7 @@ import { Footer } from './components/Footer.jsx';
 import { ToastProvider } from './components/toast.jsx';
 import { WishlistProvider } from './components/wishlist.jsx';
 import { AdConsent } from './components/AdConsent.jsx';
+import { NavProgress } from './components/NavProgress.jsx';
 
 export const links = () => [
   { rel: 'preload', href: '/fonts/anek-latin.woff2', as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' },
@@ -76,7 +77,12 @@ export function Layout({ children }) {
 
 export default function App() {
   useLoaderData();
-  return <Outlet />;
+  return (
+    <>
+      <NavProgress />
+      <Outlet />
+    </>
+  );
 }
 
 const ERROR_SHELF = [

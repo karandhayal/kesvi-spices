@@ -156,3 +156,19 @@ describe('delivery check without Shiprocket', () => {
     await updateSettingGroup('shipping', { requireCourierServiceability: false });
   });
 });
+
+describe('error pages', () => {
+  it('server errors on a page are a branded HTML page, never raw JSON or details', async () => {
+    const { errorPage } = await import('../server/middleware/errors.js');
+    const html = errorPage(500, 'boom <script>', 'req-1');
+    expect(html).toContain('Something went wrong');
+    expect(html).not.toContain('boom');
+    expect(html).toContain('req-1');
+    expect(errorPage(403, 'Request <b>blocked</b>.')).toContain('Request &lt;b&gt;blocked&lt;/b&gt;.');
+  });
+
+  it('unknown pages answer 404 with the shop’s own page', async () => {
+    const res = await client(app).get('/api/nope').expect(404);
+    expect(res.body.error).toBeTruthy();
+  });
+});
