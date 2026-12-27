@@ -25,8 +25,33 @@ export const resetPopularityCache = () => { popularity = { at: 0, units: new Map
 
 export const available = (v) => Math.max(0, (v.stock_on_hand ?? 0) - (v.stock_reserved ?? 0));
 
+function readNote(v) {
+  if (!v.pricing_note) return null;
+  try {
+    return JSON.parse(v.pricing_note);
+  } catch {
+    return null;
+  }
+}
+const comboNote = (v) => {
+  const n = readNote(v);
+  return n?.separatePaise ? n : null;
+};
+
+/** Net contents in grams (ml counted as g), for price per kg / litre. */
+function netGramsOf(v) {
+  const n = Number(v.net_qty_value);
+  const unit = String(v.net_qty_unit || '').toLowerCase();
+  if (!Number.isFinite(n) || n <= 0) return null;
+  if (unit === 'kg' || unit === 'l') return n * 1000;
+  if (unit === 'g' || unit === 'ml') return n;
+  return null;
+}
+
 export function serializeVariant(v) {
   const stock = available(v);
+  const combo = comboNote(v);
+  const grams = combo?.netGrams || netGramsOf(v);
   return {
     id: v.id,
     sku: v.sku,
@@ -40,6 +65,14 @@ export function serializeVariant(v) {
     lowStock: stock > 0 && stock <= (v.low_stock_threshold ?? 5),
     maxQty: Math.min(stock, 20),
     isDefault: Boolean(v.is_default),
+    // Price per kg (or litre), for comparing value across pack sizes and combos.
+    perKgPaise: grams ? Math.round((v.price_paise * 1000) / grams) : null,
+    netGrams: grams ? Math.round(grams) : null,
+    // Combos made from costs: what the same packs cost bought one by one.
+    separatePaise: combo?.separatePaise ?? null,
+    comboSavingPaise: combo ? Math.max(0, combo.separatePaise - v.price_paise) : null,
+    // False for a pack that cannot cover its delivery at today's price (kept out of the value spotlight).
+    valuePick: readNote(v)?.status !== 'above_mrp',
   };
 }
 
@@ -73,6 +106,7 @@ export function serializeProductCard(p, pop = popularity) {
     isFeatured: Boolean(p.is_featured),
     rating: p.rating_count ? { average: Number(p.rating_avg), count: p.rating_count } : null,
     isBestseller: pop.bestsellers.has(p.id),
+    isCombo: Boolean(p.is_auto_bundle) || p.category?.slug === 'combos',
   };
 }
 

@@ -19,8 +19,17 @@ const intOrNull = (v) => (v === '' || v == null ? null : Number(v));
 
 const blankVariant = (first = false) => ({
   id: undefined, sku: '', label: '', netQtyValue: '', netQtyUnit: 'g', mrp: '', price: '', weightGrams: '', lengthCm: '20', breadthCm: '15', heightCm: '5',
-  lowStockThreshold: '5', isDefault: first, isActive: true,
+  lowStockThreshold: '5', isDefault: first, isActive: true, cost: '', autoPrice: true,
 });
+
+function pricingHint(v) {
+  const n = v.pricing;
+  if (!n) return 'Turn on in Pricing & combos. Leave cost empty to price by hand.';
+  const r = (p) => rupees(p);
+  if (n.status === 'above_mrp') return `Needs ${r(n.neededPricePaise)} to cover delivery (${r(n.shipPaise)}), above the MRP. Raise the MRP or sell it in combos.`;
+  if (n.separatePaise) return `Combo: ${r(n.savingPaise)} less than buying separately. Profit ${r(n.profitPaise)} after delivery.`;
+  return `Profit ${r(n.profitPaise)} (${n.marginPercent}%) after delivery ${r(n.shipPaise)}${n.source === 'Shiprocket live quote' ? '' : ' (estimate)'}.`;
+}
 
 const toForm = (p) => ({
   categoryId: str(p.categoryId), name: str(p.name), nameHi: str(p.nameHi), slug: str(p.slug), subtitle: str(p.subtitle),
@@ -33,6 +42,7 @@ const toForm = (p) => ({
         id: v.id, sku: v.sku, label: v.label, netQtyValue: str(v.netQtyValue), netQtyUnit: v.netQtyUnit || '', mrp: fromPaise(v.mrpPaise), price: fromPaise(v.pricePaise),
         weightGrams: str(v.weightGrams), lengthCm: str(v.lengthCm), breadthCm: str(v.breadthCm), heightCm: str(v.heightCm), lowStockThreshold: str(v.lowStockThreshold),
         isDefault: v.isDefault, isActive: v.isActive, available: v.available,
+        cost: fromPaise(v.costPaise), autoPrice: v.autoPrice ?? true, pricing: v.pricing,
       }))
     : [blankVariant(true)],
 });
@@ -47,6 +57,7 @@ const toBody = (f) => ({
     ...(v.id ? { id: v.id } : {}), sku: v.sku, label: v.label, netQtyValue: v.netQtyValue === '' ? null : Number(v.netQtyValue), netQtyUnit: v.netQtyValue === '' ? null : v.netQtyUnit || null,
     mrpPaise: toPaise(v.mrp), pricePaise: toPaise(v.price), weightGrams: v.weightGrams, lengthCm: v.lengthCm, breadthCm: v.breadthCm, heightCm: v.heightCm,
     lowStockThreshold: v.lowStockThreshold === '' ? 5 : v.lowStockThreshold, isDefault: v.isDefault, isActive: v.isActive,
+    costPaise: toPaise(v.cost), autoPrice: v.autoPrice,
   })),
 });
 
@@ -96,6 +107,7 @@ export default function ProductEdit() {
     run('save', () => api(isNew ? '/admin/products' : `/admin/products/${id}`, { method: isNew ? 'POST' : 'PUT', body }), {
       success: isNew ? 'Product created. Add photos next.' : 'Product saved.',
       onDone: (out) => {
+        if (out?.pricing?.updated) toast(`Automatic pricing changed ${out.pricing.updated} ${out.pricing.updated === 1 ? 'price' : 'prices'}.`);
         setSaved(JSON.stringify(form));
         if (isNew) navigate(`/admin/products/${out.id}`, { replace: true });
         else prod.reload();
@@ -224,6 +236,10 @@ export default function ProductEdit() {
                       </div>
                       <Money label="MRP" value={v.mrp} onChange={(x) => setVar(i, { mrp: x })} error={vErr(i, 'mrpPaise')} />
                       <Money label="Price" value={v.price} onChange={(x) => setVar(i, { price: x })} error={vErr(i, 'pricePaise')} hint={toPaise(v.mrp) > toPaise(v.price) && toPaise(v.price) > 0 ? `${Math.round((1 - toPaise(v.price) / toPaise(v.mrp)) * 100)}% off MRP` : undefined} />
+                      <Money label="Your cost per pack" value={v.cost} onChange={(x) => setVar(i, { cost: x })} error={vErr(i, 'costPaise')} hint="Product + pouch. Used for automatic pricing." />
+                      <div className="col-span-2 sm:col-span-2">
+                        <Toggle label="Price automatically from cost" checked={v.autoPrice} onChange={(x) => setVar(i, { autoPrice: x })} hint={pricingHint(v)} />
+                      </div>
                       <Text className="sm:order-last" label="Alert below" inputMode="numeric" value={v.lowStockThreshold} onChange={(e) => setVar(i, { lowStockThreshold: e.target.value.replace(/\D/g, '') })} error={vErr(i, 'lowStockThreshold')} />
                       <Text label="Weight (g)" inputMode="numeric" value={v.weightGrams} onChange={(e) => setVar(i, { weightGrams: e.target.value.replace(/\D/g, '') })} error={vErr(i, 'weightGrams')} />
                       <div className="col-span-2">

@@ -4,6 +4,7 @@ import { Router } from 'express';
 import { Op, fn, col, literal } from 'sequelize';
 import { z } from 'zod';
 import config from '../config.js';
+import logger from '../lib/logger.js';
 import * as v from '../lib/validators.js';
 import { validate } from '../middleware/validate.js';
 import { requireAdmin } from '../middleware/session.js';
@@ -18,7 +19,7 @@ import { getSettings, updateSettingGroup } from '../services/settings.js';
 import { transition, STATUS_LABELS } from '../services/orderState.js';
 import * as orders from '../services/orders.js';
 import * as shipping from '../services/shipping.js';
-import { adjust } from '../services/inventory.js';
+import { adjust, isBundle } from '../services/inventory.js';
 import { renderInvoicePdf, issueInvoice } from '../services/invoices.js';
 import { decideReturn, RETURN_REASONS } from '../services/returns.js';
 import { notifyOrder } from '../services/notifications.js';
@@ -28,6 +29,7 @@ import { adminFaqs, createFaq, updateFaq, deleteFaq } from '../services/faqs.js'
 import { customerCode, parseCustomerCode } from '../lib/customerCode.js';
 import { overview, customersWithStats, customersCsv, SEGMENTS } from '../services/analytics.js';
 import * as rewards from '../services/rewards.js';
+import * as autoPricing from '../services/autoPricing.js';
 
 
 const r = Router();
@@ -332,6 +334,9 @@ const variantSchema = z
     lowStockThreshold: z.coerce.number().int().min(0).max(10000).default(5),
     isDefault: z.boolean().default(false),
     isActive: z.boolean().default(true),
+    // What one pack costs us (product + pack). Used by automatic pricing.
+    costPaise: paise.nullable().optional(),
+    autoPrice: z.boolean().default(true),
   })
   .strict()
   .refine((x) => x.pricePaise <= x.mrpPaise, { message: 'Selling price cannot be more than MRP', path: ['pricePaise'] });
@@ -374,7 +379,16 @@ const variantRow = (x, i) => ({
   sku: x.sku, label: x.label, net_qty_value: x.netQtyValue ?? null, net_qty_unit: x.netQtyUnit ?? null, mrp_paise: x.mrpPaise,
   price_paise: x.pricePaise, weight_grams: x.weightGrams, length_cm: x.lengthCm, breadth_cm: x.breadthCm, height_cm: x.heightCm,
   low_stock_threshold: x.lowStockThreshold, is_default: x.isDefault, is_active: x.isActive, sort_order: i,
+  cost_paise: x.costPaise ?? null, auto_price: x.autoPrice,
 });
+
+const parseNote = (s) => {
+  try {
+    return s ? JSON.parse(s) : null;
+  } catch {
+    return null;
+  }
+};
 
 function adminProduct(p) {
   return {
@@ -389,7 +403,9 @@ function adminProduct(p) {
       mrpPaise: x.mrp_paise, pricePaise: x.price_paise, weightGrams: x.weight_grams, lengthCm: x.length_cm, breadthCm: x.breadth_cm,
       heightCm: x.height_cm, lowStockThreshold: x.low_stock_threshold, isDefault: x.is_default, isActive: x.is_active,
       stockOnHand: x.stock_on_hand, stockReserved: x.stock_reserved, available: available(x),
+      costPaise: x.cost_paise, autoPrice: x.auto_price, pricing: parseNote(x.pricing_note),
     })),
+    isAutoBundle: Boolean(p.is_auto_bundle),
   };
 }
 
@@ -435,6 +451,17 @@ r.get('/products/:id', validate({ params: z.object({ id: v.id }) }), wrap(async 
   res.json({ product: adminProduct(p) });
 }));
 
+// With automatic pricing on, a saved cost changes the selling price straight away.
+async function repriceAfterSave() {
+  try {
+    const out = await autoPricing.applyPrices();
+    return out.skipped ? null : { updated: out.updated };
+  } catch (err) {
+    logger.warn({ err: err.message }, 'automatic repricing after save failed');
+    return null;
+  }
+}
+
 async function saveVariants(product, variants, transaction) {
   const existing = await Variant.findAll({ where: { product_id: product.id }, transaction });
   const keep = new Set();
@@ -462,7 +489,8 @@ r.post('/products', owner, validate({ body: productSchema }), wrap(async (req, r
     return created;
   });
   await audit(req, 'product.create', { entityType: 'product', entityId: p.id, after: req.body });
-  res.status(201).json({ id: p.id });
+  const pricing = await repriceAfterSave();
+  res.status(201).json({ id: p.id, pricing });
 }));
 
 r.put('/products/:id', owner, validate({ params: z.object({ id: v.id }), body: productSchema }), wrap(async (req, res) => {
@@ -474,7 +502,8 @@ r.put('/products/:id', owner, validate({ params: z.object({ id: v.id }), body: p
     await saveVariants(p, req.body.variants, transaction);
   });
   await audit(req, 'product.update', { entityType: 'product', entityId: p.id, before, after: req.body });
-  res.json({ ok: true });
+  const pricing = await repriceAfterSave();
+  res.json({ ok: true, pricing });
 }));
 
 r.post('/products/:id/images', owner, imageUpload(6).array('images', 6), wrap(async (req, res) => {
@@ -516,6 +545,7 @@ r.post(
   wrap(async (req, res) => {
     const vr = await Variant.findByPk(req.params.variantId);
     if (!vr) throw notFound();
+    if (await isBundle(vr.id)) throw badRequest('This combo has no stock of its own. Its stock follows the packs inside it; adjust those instead.');
     if (vr.stock_on_hand + req.body.delta < vr.stock_reserved) throw badRequest(`Stock cannot go below the ${vr.stock_reserved} units reserved for open orders.`);
     await sequelize.transaction((transaction) => adjust(vr.id, req.body.delta, { reason: req.body.reason, actorUserId: req.user.id, note: req.body.note }, transaction));
     await audit(req, 'inventory.adjust', { entityType: 'variant', entityId: vr.sku, before: { onHand: vr.stock_on_hand }, after: { delta: req.body.delta, reason: req.body.reason } });
@@ -697,10 +727,34 @@ r.post('/returns/:id/pickup', validate({ params: z.object({ id: v.id }) }), wrap
 
 r.get('/settings', owner, wrap(async (_req, res) => res.json({ settings: await getSettings({ fresh: true }), states: v.INDIAN_STATES })));
 
-r.put('/settings/:group', owner, validate({ params: z.object({ group: z.enum(['store', 'shipping', 'cod', 'orders', 'notifications', 'organic', 'reminders', 'rewards']) }) }), wrap(async (req, res) => {
+r.put('/settings/:group', owner, validate({ params: z.object({ group: z.enum(['store', 'shipping', 'cod', 'orders', 'notifications', 'organic', 'reminders', 'rewards', 'pricing']) }) }), wrap(async (req, res) => {
   const { before, after } = await updateSettingGroup(req.params.group, req.body, req.user.id);
   await audit(req, `settings.${req.params.group}`, { entityType: 'settings', entityId: req.params.group, before, after });
   res.json({ settings: await getSettings({ fresh: true }) });
+}));
+
+// ---- Automatic pricing and combos (owner only) ---------------------------------------------------
+
+r.get('/pricing/preview', owner, wrap(async (_req, res) => {
+  const [prices, combos] = await Promise.all([autoPricing.previewPrices(), autoPricing.planCombos()]);
+  const settings = await getSettings({ fresh: true });
+  res.json({ ...prices, settings: settings.pricing, shiprocketConnected: config.shiprocket.enabled, combos: { candidates: combos.candidates, chosen: combos.chosen } });
+}));
+
+r.post('/pricing/apply', owner, wrap(async (req, res) => {
+  const settings = await getSettings({ fresh: true });
+  if (!settings.pricing.enabled) throw badRequest('Turn on automatic pricing first, then apply.');
+  autoPricing.resetQuoteCache();
+  const out = await autoPricing.applyPrices();
+  resetPopularityCache();
+  await audit(req, 'pricing.apply', { entityType: 'settings', entityId: 'pricing', after: { updated: out.updated, changes: out.changes?.slice(0, 50), combos: out.combos } });
+  res.json(out);
+}));
+
+r.post('/pricing/combos', owner, wrap(async (req, res) => {
+  const out = await autoPricing.applyCombos();
+  await audit(req, 'pricing.combos', { entityType: 'settings', entityId: 'pricing', after: out });
+  res.json(out);
 }));
 
 // ---- Stores (store finder) ----------------------------------------------------------------------------

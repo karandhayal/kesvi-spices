@@ -6,6 +6,7 @@ import { useCart } from './cart.jsx';
 import { Price, ProductImage } from './ui.jsx';
 import { HeartButton } from './wishlist.jsx';
 import { RatingSummary } from './Stars.jsx';
+import { rupees } from '../lib/format.js';
 
 // The product sits on a flat field of its pack colour, with a soft contact shadow.
 export function ProductTile({ product, priority = false, sizes }) {
@@ -32,11 +33,14 @@ export function ProductTile({ product, priority = false, sizes }) {
           <div className="tile-pack absolute inset-0 flex items-end justify-center pb-[8%]">
             <ProductImage image={product.image} priority={priority} sizes={sizes || '(min-width: 1024px) 280px, (min-width: 640px) 33vw, 50vw'} className="h-[78%] w-auto object-contain" />
           </div>
-          {product.isBestseller && product.inStock && !(v?.discountPercent >= 10) && (
+          {product.inStock && v?.comboSavingPaise > 0 && (
+            <span className="absolute left-2 top-2 rounded-control bg-dhania px-1.5 py-0.5 text-[0.8125rem] font-semibold text-chuna sm:left-3 sm:top-3 sm:px-2 sm:py-1 sm:text-sm">Save {rupees(v.comboSavingPaise)}</span>
+          )}
+          {product.isBestseller && product.inStock && !(v?.discountPercent >= 10) && !(v?.comboSavingPaise > 0) && (
             <span className="absolute left-2 top-2 rounded-control bg-neel px-1.5 py-0.5 text-[0.8125rem] font-semibold text-chuna sm:left-3 sm:top-3 sm:px-2 sm:py-1 sm:text-sm">Bestseller</span>
           )}
           {!product.inStock && <span className="absolute left-2 top-2 rounded-control bg-chuna px-1.5 py-0.5 text-[0.8125rem] font-medium sm:left-3 sm:top-3 sm:px-2 sm:py-1 sm:text-sm">Out of stock</span>}
-          {product.inStock && v?.discountPercent >= 10 && (
+          {product.inStock && v?.discountPercent >= 10 && !(v?.comboSavingPaise > 0) && (
             <span className="absolute left-2 top-2 rounded-control bg-chuna px-1.5 py-0.5 text-[0.8125rem] font-medium text-mirch sm:left-3 sm:top-3 sm:px-2 sm:py-1 sm:text-sm">{v.discountPercent}% off</span>
           )}
         </div>
@@ -47,7 +51,11 @@ export function ProductTile({ product, priority = false, sizes }) {
           <Link to={`/products/${product.slug}`} className="hover:underline" viewTransition>{product.name}</Link>
         </h3>
         {product.nameHi && <p lang="hi" className="text-[0.95rem] text-slate">{product.nameHi}</p>}
-        <p className="t-meta mt-0.5 text-slate">{v?.label}{product.variants?.length > 1 ? ` · ${product.variants.length} sizes` : ''}</p>
+        <p className="t-meta mt-0.5 text-slate">
+          {product.isCombo && v?.separatePaise ? `${rupees(v.separatePaise)} if bought separately` : v?.label}
+          {product.variants?.length > 1 ? ` · ${product.variants.length} sizes` : ''}
+          {v?.perKgPaise && !product.isCombo ? ` · ${rupees(v.perKgPaise)}/kg` : ''}
+        </p>
         {product.rating && <RatingSummary rating={product.rating} className="t-meta mt-1" />}
         <div className="mt-auto flex items-end justify-between gap-2 pt-2">
           {v && <Price pricePaise={v.pricePaise} mrpPaise={v.mrpPaise} />}

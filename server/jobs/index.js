@@ -7,6 +7,7 @@ import { expireUnpaidOrders } from '../services/orders.js';
 import { pollActiveShipments } from '../services/shipping.js';
 import { runReminders } from '../services/reminders.js';
 import { expirePoints } from '../services/rewards.js';
+import { refreshAutoPricing } from '../services/autoPricing.js';
 
 const running = new Set();
 function every(name, ms, fn) {
@@ -38,5 +39,7 @@ export function startJobs() {
   every('cleanup', 6 * 3600e3, cleanup);
   every('reminders', 15 * 60e3, runReminders);
   every('expire-points', 12 * 3600e3, expirePoints);
+  // Re-quotes delivery and refreshes prices and combos; does nothing while automatic pricing is off.
+  every('auto-pricing', 24 * 3600e3, refreshAutoPricing);
   logger.info('background jobs started');
 }

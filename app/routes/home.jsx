@@ -1,6 +1,7 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLoaderData, useRouteLoaderData } from 'react-router';
-import { ArrowRight, Banknote, Clock, Factory, FlaskConical, PackageCheck, RotateCcw, ShieldCheck, Truck, Wheat, Droplet, Flame } from 'lucide-react';
+import { ArrowRight, Banknote, Check, Clock, Factory, FlaskConical, Gift, PackageCheck, Plus, RotateCcw, Scale, ShieldCheck, Tag, Truck, Wheat, Droplet, Flame } from 'lucide-react';
+import { useCart } from '../components/cart.jsx';
 import { Chips, FactGrid, Steps } from '../components/interactive.jsx';
 import { ProductTile } from '../components/ProductTile.jsx';
 import { Button, ProductImage } from '../components/ui.jsx';
@@ -28,7 +29,28 @@ export async function loader({ context }) {
     const product = shelf?.products.find((p) => p.slug === h.slug) || shelf?.products[0];
     return product ? { ...h, product, color: product.color } : null;
   }).filter(Boolean);
-  return { shelves: shelves.filter((s) => s.products.length), hero };
+  // Spotlight: the packs that give the most kilos per rupee, and the cheapest combos.
+  const seen = new Set();
+  const all = shelves.flatMap((s) => s.products).filter((p) => !seen.has(p.id) && seen.add(p.id));
+  const bestValue = all
+    .filter((p) => !p.isCombo)
+    .map((p) => {
+      const v = p.variants.filter((x) => x.inStock && x.perKgPaise && x.valuePick !== false).sort((a, b) => a.perKgPaise - b.perKgPaise)[0];
+      return v ? { slug: p.slug, name: p.name, image: p.image, color: p.color, variant: v } : null;
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.variant.perKgPaise - b.variant.perKgPaise)
+    .slice(0, 4);
+  const combos = all.filter((p) => p.isCombo && p.inStock && p.defaultVariant).sort((a, b) => a.defaultVariant.pricePaise - b.defaultVariant.pricePaise);
+  const comboStats = combos.length
+    ? { from: combos[0].defaultVariant.pricePaise, bestSaving: Math.max(...combos.map((p) => p.defaultVariant.comboSavingPaise || p.defaultVariant.mrpPaise - p.defaultVariant.pricePaise)) }
+    : null;
+  return {
+    // Combos get their own spotlight, so they are not repeated as a shelf.
+    shelves: shelves.filter((s) => s.products.length && !(combos.length && s.category.slug === 'combos')),
+    hero,
+    spotlight: { bestValue, combos: combos.slice(0, 4), comboStats },
+  };
 }
 
 export function meta({ matches }) {
@@ -47,13 +69,15 @@ export function meta({ matches }) {
 }
 
 export default function Home() {
-  const { shelves, hero } = useLoaderData();
+  const { shelves, hero, spotlight } = useLoaderData();
   const { settings } = useRouteLoaderData('root');
   return (
     <>
       <Hero packs={hero} settings={settings} />
+      <Offers settings={settings} stats={spotlight.comboStats} />
+      <Spotlight spotlight={spotlight} settings={settings} />
       {shelves.map((s, i) => (
-        <Shelf key={s.category.slug} category={s.category} products={s.products} first={i === 0} />
+        <Shelf key={s.category.slug} category={s.category} products={s.products} first={i === 0 && !spotlight.bestValue.length && !spotlight.combos.length} />
       ))}
       <Proof settings={settings} />
       <MillTeaser />
@@ -66,7 +90,9 @@ function Hero({ packs, settings }) {
   const cod = settings?.cod || {};
   const trust = [
     { icon: Factory, label: 'Made at our own unit' },
-    ship.freeShippingThresholdPaise > 0 && { icon: Truck, label: `Free delivery over ${rupees(ship.freeShippingThresholdPaise)}` },
+    settings?.pricing?.deliveryIncluded
+      ? { icon: Truck, label: 'Free delivery on every order' }
+      : ship.freeShippingThresholdPaise > 0 && { icon: Truck, label: `Free delivery over ${rupees(ship.freeShippingThresholdPaise)}` },
     cod.enabled && { icon: Banknote, label: 'Cash on delivery' },
   ];
   useEffect(() => {
@@ -137,6 +163,120 @@ function Hero({ packs, settings }) {
   );
 }
 
+function Offers({ settings, stats }) {
+  const ship = settings?.shipping || {};
+  const coupon = settings?.offers?.coupon;
+  const rewards = settings?.rewards;
+  const items = [
+    stats?.bestSaving > 0 && { icon: Tag, title: `Save up to ${rupees(stats.bestSaving)}`, text: 'With a combo, against buying the same packs one by one.', href: '#spotlight-combos' },
+    settings?.pricing?.deliveryIncluded
+      ? { icon: Truck, title: 'Free delivery', text: 'On every order, no minimum.' }
+      : ship.freeShippingThresholdPaise > 0 && { icon: Truck, title: `Free delivery over ${rupees(ship.freeShippingThresholdPaise)}`, text: ship.flatFeePaise ? `${rupees(ship.flatFeePaise)} below that.` : null },
+    coupon && { icon: Gift, title: `Code ${coupon.code}`, text: coupon.description || (coupon.type === 'percent' ? `${coupon.value}% off` : coupon.type === 'flat' ? `${rupees(coupon.value)} off` : 'Free delivery'), code: coupon.code },
+    rewards?.enabled && { icon: Gift, title: `Earn ${rewards.pointsPer100Rupees} point${rewards.pointsPer100Rupees === 1 ? '' : 's'} per ₹100`, text: 'Spend them on your next order.' },
+    settings?.cod?.enabled && { icon: Banknote, title: 'Cash on delivery', text: settings.cod.maxOrderPaise ? `Up to ${rupees(settings.cod.maxOrderPaise)}.` : 'Pay when it arrives.' },
+  ].filter(Boolean);
+  if (items.length < 2) return null;
+  return (
+    <section aria-labelledby="offers-h" className="page mt-4 md:mt-10">
+      <h2 id="offers-h" className="sr-only">Offers</h2>
+      <ul className="rail-steps" role="list">
+        {items.map((it) => {
+          const Icon = it.icon;
+          const body = (
+            <>
+              <Icon size={22} strokeWidth={1.75} aria-hidden className="shrink-0 text-neel" />
+              <span className="min-w-0">
+                <span className="block font-semibold">{it.title}</span>
+                {it.text && <span className="t-meta block text-slate">{it.text}</span>}
+              </span>
+            </>
+          );
+          return (
+            <li key={it.title} className="h-full">
+              {it.href ? (
+                <a href={it.href} className="flex h-full items-start gap-3 rounded-control border border-rule bg-chuna p-4 hover:border-neel">{body}</a>
+              ) : (
+                <div className="flex h-full items-start gap-3 rounded-control border border-rule bg-chuna p-4">{body}</div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function Spotlight({ spotlight, settings }) {
+  const { bestValue, combos } = spotlight;
+  if (!bestValue.length && !combos.length) return null;
+  return (
+    <>
+      {bestValue.length > 0 && (
+        <section aria-labelledby="spotlight-value" className="page mt-12 md:mt-16">
+          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+            <h2 id="spotlight-value" className="t-h2 flex items-center gap-3"><Scale size={28} strokeWidth={1.75} aria-hidden className="text-neel" />Most for your money</h2>
+            <p className="t-meta text-slate">Lowest price per kilo{settings?.pricing?.deliveryIncluded ? ', delivery included' : ''}.</p>
+          </div>
+          <ol className="rail mt-6" role="list">
+            {bestValue.map((item, i) => <ValueCard key={item.slug} item={item} rank={i + 1} />)}
+          </ol>
+        </section>
+      )}
+      {combos.length > 0 && (
+        <section id="spotlight-combos" aria-labelledby="spotlight-combos-h" className="page mt-12 scroll-mt-24 md:mt-16">
+          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+            <h2 id="spotlight-combos-h" className="t-h2">Combos that cost less</h2>
+            <Link to="/category/combos" className="link font-semibold">See all combos</Link>
+          </div>
+          <p className="mt-2 max-w-[58ch] text-slate">Packs that travel in one parcel share one delivery, so together they cost less than bought one by one.</p>
+          <div className="rail mt-6">
+            {combos.map((p) => <ProductTile key={p.id} product={p} sizes="(min-width: 1024px) 270px, (min-width: 640px) 30vw, 44vw" />)}
+          </div>
+        </section>
+      )}
+    </>
+  );
+}
+
+function ValueCard({ item, rank }) {
+  const { add } = useCart();
+  const [state, setState] = useState('idle');
+  const v = item.variant;
+  const unit = v.netQtyUnit === 'l' || v.netQtyUnit === 'ml' ? 'litre' : 'kg';
+  const quickAdd = async () => {
+    if (state === 'busy') return;
+    setState('busy');
+    const ok = await add(v.id, 1, { name: `${item.name} ${v.label}` });
+    setState(ok ? 'added' : 'idle');
+    if (ok) setTimeout(() => setState('idle'), 1600);
+  };
+  return (
+    <li className="flex h-full flex-col rounded-control border border-rule bg-chuna">
+      <Link to={`/products/${item.slug}`} className={`field-${item.color || 'haze'} relative flex aspect-[4/3] items-end justify-center overflow-hidden rounded-t-control pb-[6%]`}>
+        <span className="absolute left-2 top-2 rounded-control bg-neel px-2 py-0.5 text-[0.8125rem] font-semibold text-chuna">#{rank} value</span>
+        <ProductImage image={item.image} sizes="(min-width: 1024px) 240px, 44vw" className="h-[80%] w-auto object-contain" />
+      </Link>
+      <div className="flex flex-1 flex-col p-3 sm:p-4">
+        <p className="font-semibold leading-snug"><Link to={`/products/${item.slug}`} className="hover:underline">{item.name}</Link></p>
+        <p className="t-meta text-slate">{v.label}</p>
+        <p className="mt-2"><span className="t-price text-[1.5rem]">{rupees(v.perKgPaise)}</span><span className="t-meta text-slate"> / {unit}</span></p>
+        <div className="mt-auto flex items-center justify-between gap-2 pt-3">
+          <span className="tnum font-semibold">{rupees(v.pricePaise)}</span>
+          <button
+            type="button"
+            onClick={quickAdd}
+            aria-label={state === 'added' ? `${item.name} ${v.label} added to cart` : `Add ${item.name} ${v.label} to cart`}
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-control bg-neel text-chuna hover:bg-neel-soft"
+          >
+            {state === 'added' ? <Check size={20} strokeWidth={2} aria-hidden /> : <Plus size={20} strokeWidth={2} aria-hidden />}
+          </button>
+        </div>
+      </div>
+    </li>
+  );
+}
+
 function Shelf({ category, products, first }) {
   const copy = CATEGORY_COPY[category.slug] || {};
   const id = `shelf-${category.slug}`;
@@ -174,6 +314,7 @@ function Proof({ settings }) {
   const returnDays = settings?.orders?.returnWindowDays;
   const items = [
     { icon: Factory, title: 'Made by us', text: 'Milled and packed at our own unit in Rajasthan.', tone: 'haldi' },
+    settings?.pricing?.deliveryIncluded && { icon: Truck, title: 'Free delivery', text: 'On every order, no minimum.', tone: 'aasmani' },
     ship.freeShippingThresholdPaise > 0 && {
       icon: Truck,
       title: `Free delivery over ${rupees(ship.freeShippingThresholdPaise)}`,

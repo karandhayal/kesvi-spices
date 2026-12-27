@@ -307,6 +307,7 @@ function DeliveryFacts({ settings }) {
   const cod = settings?.cod || {};
   const returnDays = settings?.orders?.returnWindowDays;
   const items = [
+    settings?.pricing?.deliveryIncluded && { icon: Truck, label: 'Free delivery on every order' },
     ship.freeShippingThresholdPaise > 0 && {
       icon: Truck,
       label: `Free delivery over ${rupees(ship.freeShippingThresholdPaise)}${ship.flatFeePaise ? ` (else ${rupees(ship.flatFeePaise)})` : ''}`,
@@ -431,6 +432,7 @@ function DeliveryTab({ settings }) {
         cols={3}
         className="md:col-span-7 md:!grid-cols-2"
         items={[
+          settings?.pricing?.deliveryIncluded && { icon: Truck, title: 'Free delivery', text: 'On every order, no minimum.', tone: 'aasmani' },
           ship.freeShippingThresholdPaise > 0 && {
             icon: Truck,
             title: `Free over ${rupees(ship.freeShippingThresholdPaise)}`,

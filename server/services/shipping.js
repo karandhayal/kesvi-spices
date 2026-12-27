@@ -105,6 +105,37 @@ export async function checkServiceability(pincode, { weightGrams = 1000 } = {}) 
   }
 }
 
+// ---- Freight quote for pricing ---------------------------------------------------------
+
+/**
+ * Cheapest prepaid surface/air freight Shiprocket offers for this weight to one pincode, in paise,
+ * before GST. Returns null when Shiprocket is not connected or gives no usable rate, so the
+ * caller falls back to the owner's rate card. Never invents a number.
+ */
+export async function quoteFreight({ deliveryPincode, weightGrams }) {
+  const settings = await getSettings();
+  if (!config.shiprocket.enabled || !settings.store.pincode) return null;
+  try {
+    const q = new URLSearchParams({
+      pickup_postcode: settings.store.pincode,
+      delivery_postcode: deliveryPincode,
+      weight: String(Math.max(0.1, weightGrams / 1000)),
+      cod: '0',
+    });
+    const data = await sr('GET', `/courier/serviceability/?${q}`);
+    const couriers = data?.data?.available_courier_companies || [];
+    const rates = couriers
+      .map((c) => ({ name: c.courier_name, rate: Number(c.rate ?? c.freight_charge) }))
+      .filter((c) => Number.isFinite(c.rate) && c.rate > 0);
+    if (!rates.length) return null;
+    const best = rates.reduce((a, b) => (b.rate < a.rate ? b : a));
+    return { paise: Math.round(best.rate * 100), courier: best.name || null };
+  } catch (err) {
+    logger.warn({ err: err.message }, 'freight quote failed; using rate card');
+    return null;
+  }
+}
+
 // ---- Creating a shipment -------------------------------------------------------------
 
 const two = (n) => String(n).padStart(2, '0');

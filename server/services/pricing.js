@@ -56,9 +56,12 @@ export function priceLines(lines, { coupon = null, paymentMethod = null, setting
   const afterDiscount = itemsSubtotal - allDiscount;
   // Free delivery is judged before points, so spending points never costs the customer free delivery.
   const forThreshold = itemsSubtotal - discount;
-  const { flatFeePaise, freeShippingThresholdPaise } = settings.shipping;
+  // With automatic pricing, delivery is already inside every price, so it is never charged again.
+  const deliveryIncluded = Boolean(settings.pricing?.enabled && settings.pricing?.deliveryIncluded);
+  const { flatFeePaise } = settings.shipping;
+  const freeShippingThresholdPaise = deliveryIncluded ? 0 : settings.shipping.freeShippingThresholdPaise;
   const shippingFee =
-    items.length === 0 || freeShipping || (freeShippingThresholdPaise > 0 && forThreshold >= freeShippingThresholdPaise)
+    items.length === 0 || freeShipping || deliveryIncluded || (freeShippingThresholdPaise > 0 && forThreshold >= freeShippingThresholdPaise)
       ? 0
       : flatFeePaise;
   const codFee = paymentMethod === 'cod' ? settings.cod.feePaise : 0;

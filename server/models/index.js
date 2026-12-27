@@ -4,12 +4,14 @@ import { tables } from '../db/schema-v1.js';
 import { tables as tablesV2, productColumns } from '../db/schema-v2.js';
 import { tables as tablesV3, columns as columnsV3 } from '../db/schema-v3.js';
 import { columns as columnsV4 } from '../db/schema-v4.js';
+import { tables as tablesV5, columns as columnsV5 } from '../db/schema-v5.js';
 
 // Each migration's schema file adds tables; columns added to an existing table are merged in.
-const byName = Object.fromEntries([...tables, ...tablesV2, ...tablesV3].map((t) => [t.name, { ...t, attributes: { ...t.attributes } }]));
+const byName = Object.fromEntries([...tables, ...tablesV2, ...tablesV3, ...tablesV5].map((t) => [t.name, { ...t, attributes: { ...t.attributes } }]));
 Object.assign(byName.products.attributes, productColumns);
 for (const [table, cols] of Object.entries({ ...columnsV3 })) Object.assign(byName[table].attributes, cols);
 for (const [table, cols] of Object.entries(columnsV4)) Object.assign(byName[table].attributes, cols);
+for (const [table, cols] of Object.entries(columnsV5)) Object.assign(byName[table].attributes, cols);
 // 0003: code_hash widened (salt + "." + hmac).
 byName.otp_challenges.attributes.code_hash = { ...byName.otp_challenges.attributes.code_hash, type: DataTypes.STRING(160) };
 
@@ -61,6 +63,7 @@ export const Faq = define('Faq', 'faqs');
 export const WishlistItem = define('WishlistItem', 'wishlist_items');
 export const StockAlert = define('StockAlert', 'stock_alerts');
 export const PointsEntry = define('PointsEntry', 'points_ledger');
+export const BundleItem = define('BundleItem', 'bundle_items');
 
 // Associations
 User.hasMany(Address, { foreignKey: 'user_id', as: 'addresses' });
@@ -73,6 +76,9 @@ Product.belongsTo(Category, { foreignKey: 'category_id', as: 'category' });
 Product.hasMany(ProductImage, { foreignKey: 'product_id', as: 'images' });
 Product.hasMany(Variant, { foreignKey: 'product_id', as: 'variants' });
 Variant.belongsTo(Product, { foreignKey: 'product_id', as: 'product' });
+Variant.hasMany(BundleItem, { foreignKey: 'bundle_variant_id', as: 'bundleItems' });
+BundleItem.belongsTo(Variant, { foreignKey: 'component_variant_id', as: 'component' });
+BundleItem.belongsTo(Variant, { foreignKey: 'bundle_variant_id', as: 'bundle' });
 
 Cart.hasMany(CartItem, { foreignKey: 'cart_id', as: 'items' });
 CartItem.belongsTo(Cart, { foreignKey: 'cart_id' });

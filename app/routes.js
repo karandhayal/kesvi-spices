@@ -42,6 +42,7 @@ export default [
       route('products', 'routes/admin/products.jsx'),
       route('products/:id', 'routes/admin/product-edit.jsx'),
       route('inventory', 'routes/admin/inventory.jsx'),
+      route('pricing', 'routes/admin/pricing.jsx'),
       route('coupons', 'routes/admin/coupons.jsx'),
       route('customers', 'routes/admin/customers.jsx'),
       route('customers/:id', 'routes/admin/customer.jsx'),

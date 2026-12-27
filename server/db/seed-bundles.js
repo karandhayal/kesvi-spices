@@ -37,14 +37,26 @@ const BUNDLES = [
   },
 ];
 
+// Runs inside migration 0005, before later migrations add columns: write only these columns.
+const PRODUCT_FIELDS = [
+  'category_id', 'slug', 'name', 'name_hi', 'subtitle', 'color', 'short_description', 'description', 'highlights', 'ingredients',
+  'storage_instructions', 'shelf_life_days', 'hsn_code', 'gst_rate_bp', 'is_featured', 'sort_order', 'reorder_days', 'seo_title',
+  'seo_description', 'is_active', 'country_of_origin', 'created_at', 'updated_at',
+];
+const VARIANT_FIELDS = [
+  'product_id', 'sku', 'label', 'net_qty_value', 'net_qty_unit', 'mrp_paise', 'price_paise', 'weight_grams', 'length_cm', 'breadth_cm',
+  'height_cm', 'stock_on_hand', 'stock_reserved', 'low_stock_threshold', 'is_default', 'is_active', 'sort_order', 'created_at', 'updated_at',
+];
+
 export async function seedBundles(sequelize) {
   const [category] = await Category.findOrCreate({
     where: { slug: 'combos' },
     defaults: { slug: 'combos', name: 'Combos', color: 'sarson', sort_order: 0, description: 'Boxes of our staples, priced lower than buying each one.' },
   });
   let created = 0;
+
   for (const [i, b] of BUNDLES.entries()) {
-    if (await Product.findOne({ where: { slug: b.slug } })) continue;
+    if (await Product.findOne({ where: { slug: b.slug }, attributes: ['id'] })) continue;
     await sequelize.transaction(async (transaction) => {
       const product = await Product.create(
         {
@@ -55,7 +67,7 @@ export async function seedBundles(sequelize) {
           seo_title: `${b.name} | Parosa`.slice(0, 70),
           seo_description: `${b.short_description} Delivered by Parosa.`.slice(0, 170),
         },
-        { transaction },
+        { transaction, fields: PRODUCT_FIELDS },
       );
       for (const [j, img] of b.images.entries()) {
         await ProductImage.create({ product_id: product.id, path: `/media/products/${img}`, alt: `${b.name}: ${IMAGE_ALT[img]}`, width: 1200, height: 1200, sort_order: j }, { transaction });
@@ -67,7 +79,7 @@ export async function seedBundles(sequelize) {
           length_cm: b.dims[0], breadth_cm: b.dims[1], height_cm: b.dims[2],
           stock_on_hand: 0, is_default: true, sort_order: 0,
         },
-        { transaction },
+        { transaction, fields: VARIANT_FIELDS },
       );
     });
     created += 1;

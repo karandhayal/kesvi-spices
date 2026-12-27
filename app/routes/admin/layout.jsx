@@ -28,6 +28,7 @@ const NAV = (s, owner) => [
     items: [
       { to: '/admin/products', label: 'Products' },
       { to: '/admin/inventory', label: 'Stock' },
+      owner && { to: '/admin/pricing', label: 'Pricing & combos' },
       { to: '/admin/faqs', label: 'Questions (FAQ)' },
       owner && { to: '/admin/coupons', label: 'Coupons' },
     ].filter(Boolean),
