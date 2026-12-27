@@ -1,0 +1,173 @@
+From 5e5de5d2cfacd58e54ab71aed5d4bdaea59042a5 Mon Sep 17 00:00:00 2001
+From: Karan Dhayal <karandhayal@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 19:42:59 +0530
+Subject: [PATCH] Big Add to cart / Notify me button on every product card;
+ delivery check no longer refuses every pincode when Shiprocket is not
+ connected
+
+---
+ app/components/ProductTile.jsx | 49 +++++++++++++++++++++++-----------
+ app/routes/admin/settings.jsx  |  2 +-
+ app/routes/home.jsx            | 15 +++--------
+ server/services/shipping.js    |  4 ++-
+ test/auto-pricing.test.js      |  9 +++++++
+ 5 files changed, 51 insertions(+), 28 deletions(-)
+
+diff --git a/app/components/ProductTile.jsx b/app/components/ProductTile.jsx
+index 2d021c0..2bae3da 100644
+--- a/app/components/ProductTile.jsx
++++ b/app/components/ProductTile.jsx
+@@ -1,7 +1,7 @@
+ import { useRef, useState } from 'react';
+ import { Link } from 'react-router';
+ import { AnimatePresence, motion } from 'framer-motion';
+-import { Check, Plus } from 'lucide-react';
++import { Bell, Check, ShoppingBag } from 'lucide-react';
+ import { useCart } from './cart.jsx';
+ import { Price, ProductImage } from './ui.jsx';
+ import { HeartButton } from './wishlist.jsx';
+@@ -57,27 +57,46 @@ export function ProductTile({ product, priority = false, sizes }) {
+           {v?.perKgPaise && !product.isCombo ? ` · ${rupees(v.perKgPaise)}/kg` : ''}
+         </p>
+         {product.rating && <RatingSummary rating={product.rating} className="t-meta mt-1" />}
+-        <div className="mt-auto flex items-end justify-between gap-2 pt-2">
++        <div className="mt-auto pt-2">
+           {v && <Price pricePaise={v.pricePaise} mrpPaise={v.mrpPaise} />}
+-          <button
+-            type="button"
+-            onClick={quickAdd}
+-            disabled={!v?.inStock}
+-            aria-label={state === 'added' ? `${product.name} added to cart` : `Add ${product.name} ${v?.label || ''} to cart`}
+-            className="grid h-11 w-11 shrink-0 place-items-center rounded-control bg-neel text-chuna transition-colors hover:bg-neel-soft disabled:bg-dhundh disabled:text-slate"
+-          >
+-            <AnimatePresence mode="wait" initial={false}>
+-              <motion.span key={state === 'added' ? 'ok' : 'plus'} initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.6 }} transition={{ duration: 0.12 }}>
+-                {state === 'added' ? <Check size={20} strokeWidth={2} /> : <Plus size={20} strokeWidth={2} />}
+-              </motion.span>
+-            </AnimatePresence>
+-          </button>
++          <TileCta product={product} inStock={Boolean(v?.inStock)} state={state} onAdd={quickAdd} />
+         </div>
+       </div>
+     </article>
+   );
+ }
+ 
++/** The tile's one big action: add to cart, or a way to hear when it is back. */
++export function TileCta({ product, inStock, state, onAdd, label }) {
++  const v = product.defaultVariant || product.variant;
++  if (!inStock) {
++    return (
++      <Link
++        to={`/products/${product.slug}`}
++        className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-control border-2 border-neel px-3 text-[0.9375rem] font-semibold text-neel transition-colors hover:bg-neel hover:text-chuna"
++      >
++        <Bell size={18} strokeWidth={2} aria-hidden /> Notify me
++      </Link>
++    );
++  }
++  const added = state === 'added';
++  return (
++    <button
++      type="button"
++      onClick={onAdd}
++      disabled={state === 'busy'}
++      aria-label={added ? `${product.name} added to cart` : `Add ${product.name} ${label || v?.label || ''} to cart`}
++      className={`cta-add mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-control px-3 text-[0.9375rem] font-bold shadow-[0_3px_0_0_rgba(29,43,79,0.35)] transition-[transform,background-color,box-shadow] duration-150 hover:-translate-y-px active:translate-y-[2px] active:shadow-none ${added ? 'bg-dhania text-chuna' : 'bg-haldi text-neel hover:bg-[#ffc61a]'}`}
++    >
++      <AnimatePresence mode="wait" initial={false}>
++        <motion.span key={added ? 'ok' : 'add'} className="inline-flex items-center gap-2" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.14 }}>
++          {added ? <><Check size={18} strokeWidth={2.5} aria-hidden /> Added</> : <><ShoppingBag size={18} strokeWidth={2.25} aria-hidden /> {state === 'busy' ? 'Adding…' : 'Add to cart'}</>}
++        </motion.span>
++      </AnimatePresence>
++    </button>
++  );
++}
++
+ export function TileSkeleton() {
+   return (
+     <div aria-hidden>
+diff --git a/app/routes/admin/settings.jsx b/app/routes/admin/settings.jsx
+index f17e411..623fc35 100644
+--- a/app/routes/admin/settings.jsx
++++ b/app/routes/admin/settings.jsx
+@@ -43,7 +43,7 @@ const GROUPS = [
+       ['defaultMaxDays', 'to (days)', 'int', 'Used when the courier gives no estimate.'],
+       ['pickupLocationName', 'Shiprocket pickup location name', 'text', 'Exactly as named in Shiprocket → Pickup addresses.'],
+       ['packagingWeightGrams', 'Packaging weight (g)', 'int', 'Added to the packs’ weight for the courier.'],
+-      ['requireCourierServiceability', 'Only accept orders a courier can deliver', 'bool', 'Checks the PIN code with Shiprocket at checkout. Leave off unless Shiprocket is connected: without it, every order would be refused.', 'full'],
++      ['requireCourierServiceability', 'Only accept orders a courier can deliver', 'bool', 'Checks the PIN code with Shiprocket at checkout. Works only once Shiprocket is connected (SHIPROCKET_EMAIL and SHIPROCKET_PASSWORD); until then every pincode is accepted.', 'full'],
+     ],
+   },
+   {
+diff --git a/app/routes/home.jsx b/app/routes/home.jsx
+index 4806a3b..145dc57 100644
+--- a/app/routes/home.jsx
++++ b/app/routes/home.jsx
+@@ -1,9 +1,9 @@
+ import { useEffect, useState } from 'react';
+ import { Link, useLoaderData, useRouteLoaderData } from 'react-router';
+-import { ArrowRight, Banknote, Check, Clock, Factory, FlaskConical, Gift, PackageCheck, Plus, RotateCcw, Scale, ShieldCheck, Tag, Truck, Wheat, Droplet, Flame } from 'lucide-react';
++import { ArrowRight, Banknote, Clock, Factory, FlaskConical, Gift, PackageCheck, RotateCcw, Scale, ShieldCheck, Tag, Truck, Wheat, Droplet, Flame } from 'lucide-react';
+ import { useCart } from '../components/cart.jsx';
+ import { Chips, FactGrid, Steps } from '../components/interactive.jsx';
+-import { ProductTile } from '../components/ProductTile.jsx';
++import { ProductTile, TileCta } from '../components/ProductTile.jsx';
+ import { Button, ProductImage } from '../components/ui.jsx';
+ import { CATEGORY_COPY, sentence } from '../components/shop-copy.js';
+ import { organizationLd, rootFromMatches, websiteLd } from '../components/schema.js';
+@@ -261,16 +261,9 @@ function ValueCard({ item, rank }) {
+         <p className="font-semibold leading-snug"><Link to={`/products/${item.slug}`} className="hover:underline">{item.name}</Link></p>
+         <p className="t-meta text-slate">{v.label}</p>
+         <p className="mt-2"><span className="t-price text-[1.5rem]">{rupees(v.perKgPaise)}</span><span className="t-meta text-slate"> / {unit}</span></p>
+-        <div className="mt-auto flex items-center justify-between gap-2 pt-3">
++        <div className="mt-auto pt-3">
+           <span className="tnum font-semibold">{rupees(v.pricePaise)}</span>
+-          <button
+-            type="button"
+-            onClick={quickAdd}
+-            aria-label={state === 'added' ? `${item.name} ${v.label} added to cart` : `Add ${item.name} ${v.label} to cart`}
+-            className="grid h-11 w-11 shrink-0 place-items-center rounded-control bg-neel text-chuna hover:bg-neel-soft"
+-          >
+-            {state === 'added' ? <Check size={20} strokeWidth={2} aria-hidden /> : <Plus size={20} strokeWidth={2} aria-hidden />}
+-          </button>
++          <TileCta product={{ slug: item.slug, name: item.name, variant: v }} inStock={v.inStock} state={state} onAdd={quickAdd} label={v.label} />
+         </div>
+       </div>
+     </li>
+diff --git a/server/services/shipping.js b/server/services/shipping.js
+index 3208831..513c381 100644
+--- a/server/services/shipping.js
++++ b/server/services/shipping.js
+@@ -53,8 +53,10 @@ async function sr(method, path, body) {
+ /** Can we deliver to this pincode, is COD possible, and how long will it take? */
+ export async function checkServiceability(pincode, { weightGrams = 1000 } = {}) {
+   const settings = await getSettings();
++  // "Only accept orders a courier can deliver" needs Shiprocket to ask. Without a Shiprocket
++  // login it would refuse every pincode, so it only takes effect once Shiprocket is connected.
+   const fallback = {
+-    serviceable: !settings.shipping.requireCourierServiceability,
++    serviceable: !(settings.shipping.requireCourierServiceability && config.shiprocket.enabled),
+     codAvailable: true,
+     minDays: settings.shipping.defaultMinDays,
+     maxDays: settings.shipping.defaultMaxDays,
+diff --git a/test/auto-pricing.test.js b/test/auto-pricing.test.js
+index 46e9cb8..200d2d1 100644
+--- a/test/auto-pricing.test.js
++++ b/test/auto-pricing.test.js
+@@ -147,3 +147,12 @@ describe('automatic pricing and combos', () => {
+     expect((await getSettings({ fresh: true })).pricing.comboCount).toBe(1);
+   });
+ });
++
++describe('delivery check without Shiprocket', () => {
++  it('does not refuse every pincode when "only deliverable" is on but Shiprocket is not connected', async () => {
++    await updateSettingGroup('shipping', { requireCourierServiceability: true });
++    const res = await client(app).get('/api/serviceability?pincode=122002').expect(200);
++    expect(res.body.serviceable).toBe(true);
++    await updateSettingGroup('shipping', { requireCourierServiceability: false });
++  });
++});
+-- 
+2.43.0
+

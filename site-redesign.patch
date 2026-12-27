@@ -1,0 +1,1499 @@
+From 40fb461a42fe1c8313cfec6fa0488e7a7f08565a Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 27 Dec 2026 19:19:58 +0530
+Subject: [PATCH] Redesign: scannable, interactive content and better mobile
+ layout (icon fact cards, steps, tabs on product page, tap-through grain
+ explorer, atta vs maida table, contact cards, swipeable hero, collapsible
+ footer, compact filters)
+
+---
+ app/components/Footer.jsx       | 126 +++++++++++++-------
+ app/components/GrainAnatomy.jsx | 156 ++++++++++++++-----------
+ app/components/interactive.jsx  | 199 ++++++++++++++++++++++++++++++++
+ app/routes/about.jsx            |  73 +++++++++---
+ app/routes/atta.jsx             |  14 +--
+ app/routes/contact.jsx          |  82 ++++++++-----
+ app/routes/distributors.jsx     |  64 +++++-----
+ app/routes/home.jsx             | 133 +++++++++++----------
+ app/routes/product.jsx          | 180 ++++++++++++++++++-----------
+ app/routes/products.jsx         |  41 ++++---
+ app/styles/app.css              |   7 ++
+ 11 files changed, 739 insertions(+), 336 deletions(-)
+ create mode 100644 app/components/interactive.jsx
+
+diff --git a/app/components/Footer.jsx b/app/components/Footer.jsx
+index 4e22fe2..d85a19c 100644
+--- a/app/components/Footer.jsx
++++ b/app/components/Footer.jsx
+@@ -1,62 +1,104 @@
+ import { Link } from 'react-router';
++import { ChevronDown, Mail, MessageCircle, Phone } from 'lucide-react';
++
++const SHOP = [
++  ['/products', 'All products'],
++  ['/category/combos', 'Combos'],
++  ['/category/atta', 'Atta'],
++  ['/category/spices', 'Spices'],
++  ['/category/mustard-oil', 'Mustard oil'],
++  ['/organic-atta', 'Organic atta'],
++];
++const HELP = [
++  ['/account/orders', 'Track an order'],
++  ['/shipping', 'Shipping'],
++  ['/refunds', 'Cancellations and refunds'],
++  ['/faq', 'Questions and answers'],
++  ['/contact', 'Contact us'],
++];
++const COMPANY = [
++  ['/about', 'Our mill'],
++  ['/stores', 'Find a shop'],
++  ['/distributors', 'Become a distributor'],
++];
++
++function LinkList({ links }) {
++  return (
++    <ul className="space-y-1 text-chuna/85 md:mt-3 md:space-y-2">
++      {links.map(([to, label]) => (
++        <li key={to}>
++          <Link className="flex min-h-10 items-center hover:underline md:inline md:min-h-0" to={to}>{label}</Link>
++        </li>
++      ))}
++    </ul>
++  );
++}
++
++/** A footer column: a collapsible row on phones, an open column from tablets up. */
++function Column({ title, links, className = '' }) {
++  return (
++    <nav aria-label={title} className={className}>
++      <details className="group border-b border-chuna/15 md:hidden">
++        <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between font-semibold [&::-webkit-details-marker]:hidden">
++          {title}
++          <ChevronDown size={20} strokeWidth={1.75} className="transition-transform group-open:rotate-180" aria-hidden />
++        </summary>
++        <div className="pb-4">
++          <LinkList links={links} />
++        </div>
++      </details>
++      <div className="hidden md:block">
++        <h2 className="font-semibold">{title}</h2>
++        <LinkList links={links} />
++      </div>
++    </nav>
++  );
++}
+ 
+ export function Footer({ settings }) {
+   const s = settings?.store || {};
++  const contact = [
++    s.supportPhone && { href: `tel:${s.supportPhone.replace(/\s/g, '')}`, icon: Phone, label: s.supportPhone, cls: 'tnum' },
++    s.whatsappNumber && { href: `https://wa.me/${s.whatsappNumber.replace(/\D/g, '')}`, icon: MessageCircle, label: 'WhatsApp' },
++    s.supportEmail && { href: `mailto:${s.supportEmail}`, icon: Mail, label: s.supportEmail },
++  ].filter(Boolean);
++  const social = [s.instagramUrl && ['Instagram', s.instagramUrl], s.facebookUrl && ['Facebook', s.facebookUrl]].filter(Boolean);
++
+   return (
+-    <footer className="mt-24 bg-neel text-chuna">
++    <footer className="mt-20 bg-neel text-chuna md:mt-24">
+       <div className="leheriya" aria-hidden />
+-      <div className="page grid gap-10 py-14 md:grid-cols-12">
++      <div className="page grid gap-8 py-10 md:grid-cols-12 md:gap-10 md:py-14">
+         <div className="md:col-span-4">
+           <p lang="hi" className="text-3xl font-bold">परोसा का भरोसा</p>
+-          <p className="mt-3 max-w-[36ch] text-chuna/80">Atta, masale and kachi ghani mustard oil, milled and packed at our own unit in Rajasthan.</p>
++          <p className="mt-2 max-w-[36ch] text-chuna/80">Atta, masale and kachi ghani mustard oil, made at our own unit in Rajasthan.</p>
++          {contact.length > 0 && (
++            <ul className="mt-5 flex flex-wrap gap-2">
++              {contact.map(({ href, icon: Icon, label, cls }) => (
++                <li key={href}>
++                  <a href={href} rel={href.startsWith('http') ? 'noopener' : undefined} className={`inline-flex min-h-10 items-center gap-2 rounded-full bg-chuna/10 px-3.5 text-[0.9375rem] hover:bg-chuna/20 ${cls || ''}`}>
++                    <Icon size={16} strokeWidth={1.75} aria-hidden /> {label}
++                  </a>
++                </li>
++              ))}
++            </ul>
++          )}
+           {s.fssaiLicense && (
+-            <p className="mt-6 t-meta text-chuna/80">FSSAI Lic. No. <span className="tnum font-semibold text-chuna">{s.fssaiLicense}</span></p>
++            <p className="mt-5 t-meta text-chuna/80">FSSAI Lic. No. <span className="tnum font-semibold text-chuna">{s.fssaiLicense}</span></p>
+           )}
+         </div>
+-        <nav aria-label="Shop" className="md:col-span-2">
+-          <h2 className="font-semibold">Shop</h2>
+-          <ul className="mt-3 space-y-2 text-chuna/85">
+-            <li><Link className="hover:underline" to="/products">All products</Link></li>
+-            <li><Link className="hover:underline" to="/category/combos">Combos</Link></li>
+-            <li><Link className="hover:underline" to="/category/atta">Atta</Link></li>
+-            <li><Link className="hover:underline" to="/category/spices">Spices</Link></li>
+-            <li><Link className="hover:underline" to="/category/mustard-oil">Mustard oil</Link></li>
+-            <li><Link className="hover:underline" to="/organic-atta">Organic atta</Link></li>
+-          </ul>
+-        </nav>
+-        <nav aria-label="Help" className="md:col-span-2">
+-          <h2 className="font-semibold">Help</h2>
+-          <ul className="mt-3 space-y-2 text-chuna/85">
+-            <li><Link className="hover:underline" to="/account/orders">Track an order</Link></li>
+-            <li><Link className="hover:underline" to="/shipping">Shipping</Link></li>
+-            <li><Link className="hover:underline" to="/refunds">Cancellations and refunds</Link></li>
+-            <li><Link className="hover:underline" to="/faq">Questions and answers</Link></li>
+-            <li><Link className="hover:underline" to="/contact">Contact us</Link></li>
+-          </ul>
+-        </nav>
+-        <nav aria-label="Company" className="md:col-span-2">
+-          <h2 className="font-semibold">Parosa</h2>
+-          <ul className="mt-3 space-y-2 text-chuna/85">
+-            <li><Link className="hover:underline" to="/about">Our mill</Link></li>
+-            <li><Link className="hover:underline" to="/stores">Find a shop</Link></li>
+-            <li><Link className="hover:underline" to="/distributors">Become a distributor</Link></li>
+-          </ul>
+-        </nav>
+-        <div className="md:col-span-2">
+-          <h2 className="font-semibold">Talk to us</h2>
+-          <ul className="mt-3 space-y-2 text-chuna/85">
+-            {s.supportPhone && <li><a className="tnum hover:underline" href={`tel:${s.supportPhone.replace(/\s/g, '')}`}>{s.supportPhone}</a></li>}
+-            {s.whatsappNumber && <li><a className="hover:underline" href={`https://wa.me/${s.whatsappNumber.replace(/\D/g, '')}`} rel="noopener">WhatsApp</a></li>}
+-            {s.supportEmail && <li><a className="hover:underline" href={`mailto:${s.supportEmail}`}>{s.supportEmail}</a></li>}
+-            {s.instagramUrl && <li><a className="hover:underline" href={s.instagramUrl} rel="noopener">Instagram</a></li>}
+-            {s.facebookUrl && <li><a className="hover:underline" href={s.facebookUrl} rel="noopener">Facebook</a></li>}
+-          </ul>
++        <div className="md:col-span-8 md:grid md:grid-cols-3 md:gap-6">
++          <Column title="Shop" links={SHOP} />
++          <Column title="Help" links={HELP} />
++          <Column title="Parosa" links={COMPANY} />
+         </div>
+       </div>
+       <div className="border-t border-chuna/15">
+         <div className="page flex flex-col gap-3 py-6 text-sm text-chuna/75 md:flex-row md:items-center md:justify-between">
+           <p>© {new Date().getFullYear()} {s.legalName || 'Parosa'}{s.addressLine ? ` · ${[s.addressLine, s.city, s.state, s.pincode].filter(Boolean).join(', ')}` : ''}</p>
+           <ul className="flex flex-wrap gap-x-5 gap-y-1">
++            {social.map(([label, href]) => (
++              <li key={label}><a className="hover:underline" href={href} rel="noopener">{label}</a></li>
++            ))}
+             <li><Link className="hover:underline" to="/privacy">Privacy</Link></li>
+             <li><Link className="hover:underline" to="/terms">Terms</Link></li>
+             {s.gstin && <li>GSTIN {s.gstin}</li>}
+diff --git a/app/components/GrainAnatomy.jsx b/app/components/GrainAnatomy.jsx
+index a8e0054..fee3658 100644
+--- a/app/components/GrainAnatomy.jsx
++++ b/app/components/GrainAnatomy.jsx
+@@ -1,5 +1,5 @@
+-import { useEffect, useRef, useState } from 'react';
+-import { motion, useScroll, useSpring, useTransform } from 'framer-motion';
++import { useEffect, useState } from 'react';
++import { motion } from 'framer-motion';
+ 
+ // Four steps through a grain of wheat. General botany only, no numbers we cannot stand behind.
+ const STEPS = [
+@@ -22,12 +22,12 @@ function usePrefersReducedMotion() {
+ }
+ 
+ /** The grain, drawn as three separable layers. Positions/opacities can be motion values. */
+-function Grain({ bran = {}, endo = {}, germ = {}, labels = false }) {
++function Grain({ bran = {}, endo = {}, germ = {}, labels = false, onPick }) {
+   return (
+     <svg viewBox="-70 -20 340 360" className="h-full w-full" role="img" aria-labelledby="grain-title">
+       <title id="grain-title">Cross-section of a wheat grain showing the bran, endosperm and germ</title>
+       {/* Bran: the outer skin, with the brush hairs at the tip and the crease */}
+-      <motion.g style={bran}>
++      <motion.g style={bran} {...(onPick ? { onClick: () => onPick('bran'), className: 'cursor-pointer' } : {})}>
+         <g stroke="var(--color-neel)" strokeWidth="2" strokeLinecap="round">
+           <path d="M92 10 L84 -10" />
+           <path d="M100 8 L100 -14" />
+@@ -43,7 +43,7 @@ function Grain({ bran = {}, endo = {}, germ = {}, labels = false }) {
+         <path d="M100 22 C 64 24, 32 84, 30 164" fill="none" stroke="var(--color-neel)" strokeWidth="1.5" opacity=".35" />
+       </motion.g>
+       {/* Endosperm: the starchy middle */}
+-      <motion.g style={endo}>
++      <motion.g style={endo} {...(onPick ? { onClick: () => onPick('endo'), className: 'cursor-pointer' } : {})}>
+         <path
+           d="M100 28 C 142 28, 166 92, 166 164 C 166 230, 142 266, 100 266 C 58 266, 34 230, 34 164 C 34 92, 58 28, 100 28 Z"
+           fill="var(--color-chuna)"
+@@ -56,7 +56,7 @@ function Grain({ bran = {}, endo = {}, germ = {}, labels = false }) {
+         </g>
+       </motion.g>
+       {/* Germ: at the base */}
+-      <motion.g style={germ}>
++      <motion.g style={germ} {...(onPick ? { onClick: () => onPick('germ'), className: 'cursor-pointer' } : {})}>
+         <path d="M100 258 C 130 258, 144 278, 136 296 C 128 310, 72 310, 64 296 C 56 278, 70 258, 100 258 Z" fill="var(--color-haldi)" stroke="var(--color-neel)" strokeWidth="2.5" />
+         <path d="M100 268 C 100 280, 92 290, 86 296" fill="none" stroke="var(--color-neel)" strokeWidth="1.5" opacity=".5" />
+       </motion.g>
+@@ -75,82 +75,108 @@ function Grain({ bran = {}, endo = {}, germ = {}, labels = false }) {
+ }
+ 
+ /**
+- * Scroll-linked anatomy (design.md §3.2 #15). Progress through a 200vh section drives the
+- * layers directly through motion values: no React state per frame. Reduced motion gets a
+- * static labelled diagram with the four notes as a list.
++ * Tap-through anatomy: pick a part (or tap it on the grain) and the other parts fade back.
++ * Every note is in the HTML; only the picked one is shown.
+  */
+ export function GrainAnatomy() {
++  const [active, setActive] = useState('bran');
+   const reduce = usePrefersReducedMotion();
+-  return reduce ? <StaticGrain /> : <ScrollGrain />;
+-}
++  const t = reduce ? { duration: 0 } : { duration: 0.32, ease: [0.22, 1, 0.36, 1] };
++  const lit = (k) => active === 'all' || active === k;
++  const idx = STEPS.findIndex((x) => x.key === active);
++  // The picked part keeps its colour; the others turn grey and pale so the picked one stands out.
++  const dim = (on) => ({ opacity: on ? 1 : 0.4, filter: on ? 'none' : 'grayscale(1)', transition: 'opacity .3s, filter .3s' });
+ 
+-function StaticGrain() {
+   return (
+     <section aria-labelledby="grain-h" className="field-aasmani">
+-      <div className="page grid gap-8 py-14 md:grid-cols-12 md:py-20">
+-        <div className="mx-auto h-[22rem] w-full max-w-sm md:col-span-5 md:h-[30rem]">
+-          <Grain labels />
+-        </div>
+-        <div className="md:col-span-6 md:col-start-7">
++      <div className="page grid gap-5 py-10 md:grid-cols-12 md:items-center md:gap-x-8 md:gap-y-4 md:py-16">
++        <div className="md:col-span-6 md:col-start-7 md:row-start-1 md:self-end">
+           <h2 id="grain-h" className="t-h2">Inside a grain of wheat</h2>
+-          <ol className="mt-6 space-y-6">
+-            {STEPS.map((s) => (
+-              <li key={s.key}>
++          <p className="mt-2 font-medium">Tap a part to see what it does.</p>
++        </div>
++        <div role="tablist" aria-label="Parts of the grain" className="flex flex-wrap gap-2 md:col-span-6 md:col-start-7 md:row-start-2">
++          {STEPS.map((s) => {
++            const on = s.key === active;
++            return (
++              <button
++                key={s.key}
++                type="button"
++                role="tab"
++                id={`grain-tab-${s.key}`}
++                aria-selected={on}
++                aria-controls={`grain-panel-${s.key}`}
++                onClick={() => setActive(s.key)}
++                className={`min-h-11 rounded-full px-4 text-[0.9375rem] font-semibold transition-colors ${on ? 'bg-neel text-chuna' : 'bg-chuna/80 text-neel hover:bg-chuna'}`}
++              >
++                {s.key === 'all' ? 'Whole grain' : s.title}
++              </button>
++            );
++          })}
++        </div>
++        <div className="mx-auto h-[15rem] w-full max-w-[16rem] md:col-span-5 md:col-start-1 md:row-span-3 md:row-start-1 md:h-[28rem] md:max-w-none">
++          <Grain
++            onPick={setActive}
++            bran={dim(lit('bran'))}
++            endo={dim(lit('endo'))}
++            germ={dim(lit('germ'))}
++          />
++        </div>
++        <div className="md:col-span-6 md:col-start-7 md:row-start-3 md:self-start">
++          {STEPS.map((s) => (
++            <div key={s.key} id={`grain-panel-${s.key}`} role="tabpanel" aria-labelledby={`grain-tab-${s.key}`} hidden={s.key !== active} className="rounded-[10px] bg-chuna/90 p-5">
++              <motion.div key={active} initial={reduce ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={t}>
+                 <h3 className="t-h3">{s.title}</h3>
+-                <p className="mt-1 max-w-[46ch] font-medium">{s.body}</p>
+-              </li>
++                <p className="mt-1.5 max-w-[46ch] font-medium">{s.body}</p>
++              </motion.div>
++            </div>
++          ))}
++          <div className="mt-4 flex items-center gap-2" aria-hidden>
++            {STEPS.map((s, i) => (
++              <span key={s.key} className={`h-1.5 rounded-full transition-all ${i === idx ? 'w-6 bg-neel' : 'w-1.5 bg-neel/30'}`} />
+             ))}
+-          </ol>
++          </div>
+         </div>
+       </div>
+     </section>
+   );
+ }
+ 
+-function ScrollGrain() {
+-  const ref = useRef(null);
+-  const { scrollYProgress } = useScroll({ target: ref, offset: ['start start', 'end end'] });
+-  const p = useSpring(scrollYProgress, { stiffness: 200, damping: 30, restDelta: 0.001 });
+-
+-  const branOpacity = 1;
+-  const branX = useTransform(p, [0.04, 0.2, 0.74, 0.9], [0, -56, -56, 0]);
+-  const endoOpacity = 1;
+-  const endoScale = useTransform(p, [0.22, 0.3, 0.47, 0.53], [1, 1.06, 1.06, 1]);
+-  const germOpacity = 1;
+-  const germY = useTransform(p, [0.5, 0.64, 0.74, 0.9], [0, 40, 40, 0]);
+-
+-  const t = [
+-    useTransform(p, [0, 0.2, 0.25], [1, 1, 0]),
+-    useTransform(p, [0.22, 0.27, 0.45, 0.5], [0, 1, 1, 0]),
+-    useTransform(p, [0.47, 0.52, 0.7, 0.75], [0, 1, 1, 0]),
+-    useTransform(p, [0.72, 0.78, 1], [0, 1, 1]),
+-  ];
+-  const ty = [
+-    useTransform(p, [0.2, 0.25], [0, -12]),
+-    useTransform(p, [0.22, 0.27, 0.45, 0.5], [12, 0, 0, -12]),
+-    useTransform(p, [0.47, 0.52, 0.7, 0.75], [12, 0, 0, -12]),
+-    useTransform(p, [0.72, 0.78], [12, 0]),
++/** Which parts of the grain end up in chakki atta and in maida. From the notes above. */
++export function AttaVsMaida() {
++  const rows = [
++    ['Bran (fibre)', true, false],
++    ['Endosperm (starch)', true, true],
++    ['Germ (oil, vitamins, minerals)', true, false],
+   ];
+-
+   return (
+-    <section ref={ref} aria-labelledby="grain-h" className="field-aasmani relative h-[200vh]">
+-      <div className="sticky top-[var(--header-h)] flex h-[calc(100svh-var(--header-h))] items-center overflow-hidden">
+-        <div className="page grid w-full gap-4 md:grid-cols-12 md:items-center md:gap-8">
+-          <div className="mx-auto h-[38svh] w-full max-w-xs md:col-span-5 md:h-[64svh] md:max-w-none">
+-            <Grain bran={{ opacity: branOpacity, x: branX }} endo={{ opacity: endoOpacity, scale: endoScale, transformOrigin: '100px 160px' }} germ={{ opacity: germOpacity, y: germY }} />
+-          </div>
+-          <div className="md:col-span-6 md:col-start-7">
+-            <h2 id="grain-h" className="t-h2">Inside a grain of wheat</h2>
+-            <ol className="relative mt-6 grid">
+-              {STEPS.map((s, i) => (
+-                <motion.li key={s.key} className="[grid-area:1/1]" style={{ opacity: t[i], y: ty[i] }}>
+-                  <h3 className="t-h1 text-[2.25rem] md:text-[3rem]">{s.title}</h3>
+-                  <p className="mt-3 max-w-[40ch] text-[1.0625rem] font-medium md:text-lg">{s.body}</p>
+-                </motion.li>
+-              ))}
+-            </ol>
+-          </div>
+-        </div>
++    <section aria-labelledby="vs-h" className="page mt-14 md:mt-20">
++      <h2 id="vs-h" className="t-h2">Chakki atta or maida?</h2>
++      <p className="mt-2 max-w-[48ch] text-slate">What each one keeps from the grain.</p>
++      <div className="mt-6 overflow-hidden rounded-[10px] border border-rule">
++        <table className="w-full text-left">
++          <caption className="sr-only">Parts of the wheat grain kept in chakki atta and in maida</caption>
++          <thead className="bg-dhundh text-[0.875rem]">
++            <tr>
++              <th scope="col" className="p-3 font-semibold sm:p-4">Part of the grain</th>
++              <th scope="col" className="p-3 text-center font-semibold sm:p-4">Chakki atta</th>
++              <th scope="col" className="p-3 text-center font-semibold sm:p-4">Maida</th>
++            </tr>
++          </thead>
++          <tbody>
++            {rows.map(([part, atta, maida]) => (
++              <tr key={part} className="border-t border-rule">
++                <th scope="row" className="p-3 text-[0.9375rem] font-medium sm:p-4">{part}</th>
++                {[atta, maida].map((yes, i) => (
++                  <td key={i} className="p-3 text-center sm:p-4">
++                    <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-1 text-[0.8125rem] font-semibold ${yes ? 'bg-dhania/15 text-dhania' : 'bg-mirch/10 text-mirch'}`}>
++                      {yes ? '✓ Kept' : '✕ Removed'}
++                    </span>
++                  </td>
++                ))}
++              </tr>
++            ))}
++          </tbody>
++        </table>
+       </div>
+     </section>
+   );
+diff --git a/app/components/interactive.jsx b/app/components/interactive.jsx
+new file mode 100644
+index 0000000..4c7538f
+--- /dev/null
++++ b/app/components/interactive.jsx
+@@ -0,0 +1,199 @@
++import { useEffect, useId, useRef, useState } from 'react';
++import { motion } from 'framer-motion';
++import { ChevronDown } from 'lucide-react';
++import { dur, ease } from './motion.js';
++
++/**
++ * Short facts as icon cards. Two across on a phone, three or four on wider screens.
++ * items: [{ icon: LucideIcon, title, text, tone? }] — tone is a field colour (haldi, dhania, …).
++ */
++export function FactGrid({ items, className = '', cols = 3 }) {
++  const list = items.filter(Boolean);
++  if (!list.length) return null;
++  const wide = cols === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3';
++  return (
++    <ul className={`grid grid-cols-2 gap-2.5 sm:gap-3 md:grid-cols-3 ${wide} ${className}`}>
++      {list.map(({ icon: Icon, title, text, tone }) => (
++        <li key={title} className="flex flex-col gap-2 rounded-[10px] bg-dhundh p-3.5 sm:p-4">
++          {Icon && (
++            <span className={`grid h-9 w-9 place-items-center rounded-full ${tone ? `field-${tone}` : 'bg-chuna'} text-neel`} aria-hidden>
++              <Icon size={18} strokeWidth={2} />
++            </span>
++          )}
++          <span className="text-[0.9375rem] font-semibold leading-snug">{title}</span>
++          {text && <span className="text-[0.875rem] leading-snug text-slate">{text}</span>}
++        </li>
++      ))}
++    </ul>
++  );
++}
++
++/** Small pill facts in a row: icon + a few words. */
++export function Chips({ items, className = '', onField = false }) {
++  const list = items.filter(Boolean);
++  if (!list.length) return null;
++  return (
++    <ul className={`flex flex-wrap gap-2 ${className}`}>
++      {list.map(({ icon: Icon, label }) => (
++        <li
++          key={label}
++          className={`inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 py-1 text-[0.875rem] font-medium ${onField ? 'bg-chuna/85 text-neel' : 'bg-dhundh text-neel'}`}
++        >
++          {Icon && <Icon size={16} strokeWidth={2} aria-hidden className="shrink-0" />}
++          {label}
++        </li>
++      ))}
++    </ul>
++  );
++}
++
++/**
++ * Tabs. Every panel is rendered on the server (search engines and no-JS readers get all of it);
++ * only the selected one is shown. Arrow keys move between tabs.
++ * tabs: [{ id, label, content }]
++ */
++export function Tabs({ tabs, label, className = '', initial }) {
++  const list = tabs.filter(Boolean);
++  const [active, setActive] = useState(initial && list.some((t) => t.id === initial) ? initial : list[0]?.id);
++  const uid = useId();
++  const refs = useRef({});
++  if (!list.length) return null;
++
++  function onKey(e, i) {
++    const n = list.length;
++    let next = null;
++    if (e.key === 'ArrowRight') next = (i + 1) % n;
++    if (e.key === 'ArrowLeft') next = (i - 1 + n) % n;
++    if (e.key === 'Home') next = 0;
++    if (e.key === 'End') next = n - 1;
++    if (next === null) return;
++    e.preventDefault();
++    setActive(list[next].id);
++    refs.current[list[next].id]?.focus();
++  }
++
++  return (
++    <div className={`min-w-0 ${className}`}>
++      <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">
++        <div role="tablist" aria-label={label} className="relative flex min-w-max gap-1 border-b border-rule">
++          {list.map((t, i) => {
++            const on = t.id === active;
++            return (
++              <button
++                key={t.id}
++                ref={(el) => (refs.current[t.id] = el)}
++                id={`${uid}-tab-${t.id}`}
++                role="tab"
++                type="button"
++                aria-selected={on}
++                aria-controls={`${uid}-panel-${t.id}`}
++                tabIndex={on ? 0 : -1}
++                onClick={() => setActive(t.id)}
++                onKeyDown={(e) => onKey(e, i)}
++                className={`relative min-h-12 whitespace-nowrap px-3.5 text-[0.9375rem] font-semibold transition-colors sm:px-4 ${on ? 'text-neel' : 'text-slate hover:text-neel'}`}
++              >
++                {t.label}
++                {on && (
++                  <motion.span
++                    layoutId={`${uid}-tab-line`}
++                    className="absolute inset-x-2 -bottom-px h-[3px] rounded-full bg-neel"
++                    transition={{ duration: dur.state, ease: ease.out }}
++                    aria-hidden
++                  />
++                )}
++              </button>
++            );
++          })}
++        </div>
++      </div>
++      {list.map((t) => (
++        <div
++          key={t.id}
++          id={`${uid}-panel-${t.id}`}
++          role="tabpanel"
++          aria-labelledby={`${uid}-tab-${t.id}`}
++          hidden={t.id !== active}
++          tabIndex={0}
++          className="pt-6 focus-visible:outline-offset-4"
++        >
++          {t.content}
++        </div>
++      ))}
++    </div>
++  );
++}
++
++/** Expanding rows built on <details>: no JavaScript needed, keyboard and screen reader friendly. */
++export function Accordion({ items, className = '' }) {
++  const list = items.filter(Boolean);
++  if (!list.length) return null;
++  return (
++    <ul className={`divide-y divide-rule border-y border-rule ${className}`}>
++      {list.map((it) => (
++        <li key={it.title}>
++          <details className="group" open={it.open || undefined}>
++            <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-3.5 font-semibold [&::-webkit-details-marker]:hidden">
++              <span className="flex items-center gap-3">
++                {it.icon && <it.icon size={20} strokeWidth={1.75} aria-hidden className="shrink-0 text-slate" />}
++                {it.title}
++              </span>
++              <ChevronDown size={20} strokeWidth={1.75} className="shrink-0 transition-transform duration-200 group-open:rotate-180" aria-hidden />
++            </summary>
++            <div className="pb-5">{it.content}</div>
++          </details>
++        </li>
++      ))}
++    </ul>
++  );
++}
++
++/**
++ * Numbered steps. A swipeable row on a phone, a row of cards on wider screens.
++ * steps: [{ title, text, icon? }]
++ */
++export function Steps({ steps, className = '', label }) {
++  return (
++    <ol aria-label={label} className={`rail-steps ${className}`}>
++      {steps.map((s, i) => (
++        <li key={s.title} className="relative flex flex-col gap-2 rounded-[10px] border border-rule bg-chuna p-4">
++          <span className="flex items-center gap-2">
++            <span className="grid h-8 w-8 place-items-center rounded-full bg-neel text-[0.875rem] font-bold text-chuna tnum" aria-hidden>
++              {i + 1}
++            </span>
++            {s.icon && <s.icon size={20} strokeWidth={1.75} aria-hidden className="text-slate" />}
++          </span>
++          <span className="font-semibold leading-snug">{s.title}</span>
++          {s.text && <span className="text-[0.875rem] leading-snug text-slate">{s.text}</span>}
++        </li>
++      ))}
++    </ol>
++  );
++}
++
++/** Long text that shows a few lines on a phone with a "Read more" toggle; full on wider screens. */
++export function ReadMore({ children, className = '', lines = 3 }) {
++  const [open, setOpen] = useState(false);
++  const [overflows, setOverflows] = useState(false);
++  const ref = useRef(null);
++  useEffect(() => {
++    const el = ref.current;
++    if (!el) return;
++    const check = () => setOverflows(el.scrollHeight > el.clientHeight + 2);
++    check();
++    window.addEventListener('resize', check);
++    return () => window.removeEventListener('resize', check);
++  }, []);
++  const clamp = { 2: 'max-md:line-clamp-2', 3: 'max-md:line-clamp-3', 4: 'max-md:line-clamp-4' }[lines];
++  return (
++    <div className={className}>
++      <div ref={ref} className={open ? '' : clamp}>
++        {children}
++      </div>
++      {(overflows || open) && (
++        <button type="button" onClick={() => setOpen((o) => !o)} className="link mt-1 min-h-10 font-semibold md:hidden" aria-expanded={open}>
++          {open ? 'Show less' : 'Read more'}
++        </button>
++      )}
++    </div>
++  );
++}
+diff --git a/app/routes/about.jsx b/app/routes/about.jsx
+index 9b91f39..27ea993 100644
+--- a/app/routes/about.jsx
++++ b/app/routes/about.jsx
+@@ -1,4 +1,6 @@
+ import { Link, useRouteLoaderData } from 'react-router';
++import { ArrowRight, Droplet, Eye, FlaskConical, Flame, Mail, Search, Sprout, Store, Wheat } from 'lucide-react';
++import { FactGrid, Steps } from '../components/interactive.jsx';
+ import { rootFromMatches } from '../components/schema.js';
+ import { seo } from '../lib/seo.js';
+ 
+@@ -52,14 +54,19 @@ export default function About() {
+         <div className="md:col-span-7">
+           <h1 className="t-h1">Our mill</h1>
+           <p lang="hi" className="deva-display mt-3 text-[2.5rem] text-neel md:text-[3.5rem]">परोसा का भरोसा</p>
+-          <p className="mt-6 max-w-[54ch] text-[1.125rem] leading-relaxed">
+-            Everything we sell is made at our own unit in Rajasthan. We grind the spices, mill the atta, press the mustard
+-            oil and pack all of it ourselves, on one floor, under one roof. When a pack says Parosa, this is where it came from.
+-          </p>
+-          <p className="mt-4 max-w-[54ch] text-slate">
+-            The name means what it says: <span lang="hi">परोसा</span> is what you serve to the people at your table, and{' '}
+-            <span lang="hi">भरोसा</span> is the trust that it is what it says it is.
++          <p className="mt-5 max-w-[46ch] text-[1.125rem] font-medium leading-relaxed">
++            Everything we sell is made at our own unit in Rajasthan, on one floor, under one roof.
+           </p>
++          <dl className="mt-6 grid max-w-[34rem] grid-cols-2 gap-2.5">
++            <div className="rounded-[10px] bg-haldi p-4">
++              <dt lang="hi" className="deva-display text-2xl">परोसा</dt>
++              <dd className="mt-1 text-[0.9375rem] font-medium">What you serve to the people at your table.</dd>
++            </div>
++            <div className="rounded-[10px] bg-dhundh p-4">
++              <dt lang="hi" className="deva-display text-2xl">भरोसा</dt>
++              <dd className="mt-1 text-[0.9375rem] font-medium">The trust that it is what it says it is.</dd>
++            </div>
++          </dl>
+         </div>
+         <ul className="grid grid-cols-2 gap-4 self-end md:col-span-4 md:col-start-9" aria-label="Directors">
+           <li>
+@@ -75,6 +82,20 @@ export default function About() {
+         </ul>
+       </header>
+ 
++      <section aria-labelledby="steps-title" className="page mt-14 md:mt-20">
++        <h2 id="steps-title" className="t-h2">What happens at the unit</h2>
++        <Steps
++          className="mt-5"
++          label="What happens at the unit"
++          steps={[
++            { icon: Flame, title: 'We grind the spices', text: 'Haldi, dhania and three red chillies.' },
++            { icon: Wheat, title: 'We mill the atta', text: 'On a stone chakki.' },
++            { icon: Droplet, title: 'We press the oil', text: 'Kachi ghani mustard oil.' },
++            { icon: FlaskConical, title: 'We check and pack it', text: 'In our own lab and on our own floor.' },
++          ]}
++        />
++      </section>
++
+       <section aria-labelledby="floor-title" className="mt-16 md:mt-24">
+         <h2 id="floor-title" className="sr-only">Inside the unit</h2>
+         {/* The packing-line photo is withheld until the owner confirms it is a real photo of the unit
+@@ -95,10 +116,15 @@ export default function About() {
+           </figure>
+           <div className="md:col-span-5 md:pt-8">
+             <h2 className="t-h2">One place, start to finish</h2>
+-            <p className="mt-4 max-w-[44ch]">
+-              Making it ourselves means we choose what goes in and we see what comes out. It also means that when you write
+-              to us about a pack, we can find out exactly how it was made.
+-            </p>
++            <FactGrid
++              cols={3}
++              className="mt-5 md:!grid-cols-1 lg:!grid-cols-3"
++              items={[
++                { icon: Sprout, title: 'We choose what goes in', tone: 'dhania' },
++                { icon: Eye, title: 'We see what comes out', tone: 'haldi' },
++                { icon: Search, title: 'We can trace any pack', text: 'Write to us and we find out how it was made.', tone: 'aasmani' },
++              ]}
++            />
+             <figure className="mt-8">
+               <StoryImage
+                 name="lab"
+@@ -117,11 +143,14 @@ export default function About() {
+ 
+       <section aria-labelledby="made-title" className="page mt-20 md:mt-28">
+         <h2 id="made-title" className="t-h2">What comes out of it</h2>
+-        <ul className="mt-6 grid gap-2 md:grid-cols-3">
++        <ul className="rail-steps mt-6">
+           {SHELVES.map((c) => (
+             <li key={c.slug}>
+-              <Link to={`/category/${c.slug}`} className={`${c.field} group flex min-h-40 flex-col justify-between p-5 text-neel`}>
+-                <span lang="hi" className="deva-display text-3xl">{c.hi}</span>
++              <Link to={`/category/${c.slug}`} className={`${c.field} group flex h-full min-h-36 flex-col justify-between rounded-[10px] p-5 text-neel`}>
++                <span className="flex items-start justify-between gap-2">
++                  <span lang="hi" className="deva-display text-3xl">{c.hi}</span>
++                  <span className="grid h-9 w-9 place-items-center rounded-full bg-chuna/85" aria-hidden><ArrowRight size={18} strokeWidth={2} /></span>
++                </span>
+                 <span>
+                   <span className="t-h3 block group-hover:underline">{c.name}</span>
+                   <span className="mt-1 block font-medium">{c.line}</span>
+@@ -145,11 +174,17 @@ export default function About() {
+           <p className={`${s.legalName || address ? 'mt-4' : ''} max-w-[52ch] text-slate`}>
+             Questions about a product, a bulk order or stocking Parosa in your shop: we read every message.
+           </p>
+-          <p className="mt-5 flex flex-wrap gap-x-6 gap-y-2">
+-            <Link to="/contact" className="link font-semibold">Contact us</Link>
+-            <Link to="/distributors" className="link font-semibold">Become a distributor</Link>
+-            <Link to="/stores" className="link font-semibold">Find a shop</Link>
+-          </p>
++          <div className="mt-5 grid gap-2 sm:grid-cols-3">
++            {[
++              { to: '/contact', icon: Mail, label: 'Contact us' },
++              { to: '/distributors', icon: Store, label: 'Become a distributor' },
++              { to: '/stores', icon: ArrowRight, label: 'Find a shop' },
++            ].map(({ to, icon: Icon, label }) => (
++              <Link key={to} to={to} className="flex min-h-12 items-center justify-between gap-2 rounded-[10px] border border-rule px-4 font-semibold hover:border-neel">
++                {label} <Icon size={18} strokeWidth={1.75} aria-hidden />
++              </Link>
++            ))}
++          </div>
+         </div>
+       </section>
+     </>
+diff --git a/app/routes/atta.jsx b/app/routes/atta.jsx
+index a28e8e6..f1a281b 100644
+--- a/app/routes/atta.jsx
++++ b/app/routes/atta.jsx
+@@ -1,5 +1,5 @@
+ import { Link, useLoaderData } from 'react-router';
+-import { GrainAnatomy } from '../components/GrainAnatomy.jsx';
++import { AttaVsMaida, GrainAnatomy } from '../components/GrainAnatomy.jsx';
+ import { ProductTile } from '../components/ProductTile.jsx';
+ import { Breadcrumbs } from '../components/Breadcrumbs.jsx';
+ import { breadcrumbLd, rootFromMatches } from '../components/schema.js';
+@@ -34,14 +34,13 @@ export default function Atta() {
+   const { products } = useLoaderData();
+   return (
+     <>
+-      <header className="page pb-12 pt-6 md:pb-20 md:pt-8">
++      <header className="page pb-8 pt-6 md:pb-14 md:pt-8">
+         <Breadcrumbs items={CRUMBS} />
+-        <div className="mt-10 grid gap-6 md:mt-16 md:grid-cols-12">
+-          <h1 className="t-display md:col-span-8">Chakki atta keeps the whole grain</h1>
++        <div className="mt-8 grid gap-4 md:mt-14 md:grid-cols-12">
++          <h1 className="t-display text-[2.75rem] md:col-span-8 md:text-[clamp(3rem,2rem+5vw,6rem)]">Chakki atta keeps the whole grain</h1>
+           <div className="md:col-span-7">
+-            <p className="text-[1.125rem] leading-relaxed">
+-              A grain of wheat has three parts. How it is milled decides how many of them reach your roti. Scroll through
+-              the grain to see each one.
++            <p className="text-[1.0625rem] leading-relaxed md:text-[1.125rem]">
++              A grain of wheat has three parts. How it is milled decides how many reach your roti.
+             </p>
+             <p lang="hi" className="mt-3 text-xl font-semibold text-slate">चक्की का आटा, पूरा गेहूं</p>
+           </div>
+@@ -49,6 +48,7 @@ export default function Atta() {
+       </header>
+ 
+       <GrainAnatomy />
++      <AttaVsMaida />
+ 
+       <section aria-labelledby="atta-title" className="page mt-16 md:mt-24">
+         <div className="grid gap-6 md:grid-cols-12">
+diff --git a/app/routes/contact.jsx b/app/routes/contact.jsx
+index 3ea4fc4..cdee71f 100644
+--- a/app/routes/contact.jsx
++++ b/app/routes/contact.jsx
+@@ -1,4 +1,5 @@
+ import { Link, useRouteLoaderData } from 'react-router';
++import { ChevronRight, Mail, MapPin, MessageCircle, Package, Phone, ShieldCheck } from 'lucide-react';
+ import { LeadForm } from '../components/LeadForm.jsx';
+ import { rootFromMatches } from '../components/schema.js';
+ import { seo } from '../lib/seo.js';
+@@ -25,45 +26,62 @@ export default function Contact() {
+   const s = settings?.store || {};
+   // State has a default in settings; an address is only shown once the street line is filled in.
+   const address = s.addressLine ? [s.addressLine, s.city, s.state, s.pincode].filter(Boolean).join(', ') : '';
+-  const rows = [
+-    s.supportPhone && ['Phone', <a key="p" className="link tnum" href={`tel:${s.supportPhone.replace(/[^\d+]/g, '')}`}>{s.supportPhone}</a>],
+-    s.whatsappNumber && ['WhatsApp', <a key="w" className="link tnum" href={`https://wa.me/${s.whatsappNumber.replace(/\D/g, '')}`} rel="noopener">{s.whatsappNumber}</a>],
+-    s.supportEmail && ['Email', <a key="e" className="link" href={`mailto:${s.supportEmail}`}>{s.supportEmail}</a>],
+-    (s.legalName || address) && ['Address', <span key="a">{s.legalName && <>{s.legalName}<br /></>}{address}</span>],
+-    s.grievanceOfficerName && [
+-      'Grievance officer',
+-      <span key="g">
+-        {s.grievanceOfficerName}
+-        {s.grievanceOfficerEmail && <><br /><a className="link" href={`mailto:${s.grievanceOfficerEmail}`}>{s.grievanceOfficerEmail}</a></>}
+-      </span>,
+-    ],
++  const actions = [
++    s.whatsappNumber && { icon: MessageCircle, label: 'WhatsApp', value: s.whatsappNumber, href: `https://wa.me/${s.whatsappNumber.replace(/\D/g, '')}`, tone: 'dhania' },
++    s.supportPhone && { icon: Phone, label: 'Call', value: s.supportPhone, href: `tel:${s.supportPhone.replace(/[^\d+]/g, '')}`, tone: 'aasmani' },
++    s.supportEmail && { icon: Mail, label: 'Email', value: s.supportEmail, href: `mailto:${s.supportEmail}`, tone: 'haldi' },
++  ].filter(Boolean);
++  const more = [
++    (s.legalName || address) && { icon: MapPin, label: 'Address', value: <>{s.legalName && <>{s.legalName}<br /></>}{address}</> },
++    s.grievanceOfficerName && {
++      icon: ShieldCheck,
++      label: 'Grievance officer',
++      value: <>{s.grievanceOfficerName}{s.grievanceOfficerEmail && <><br /><a className="link" href={`mailto:${s.grievanceOfficerEmail}`}>{s.grievanceOfficerEmail}</a></>}</>,
++    },
+   ].filter(Boolean);
+ 
+   return (
+     <div className="page grid gap-12 pt-8 md:grid-cols-12 md:gap-8 md:pt-14">
+       <div className="md:col-span-5">
+         <h1 className="t-h1">Talk to us</h1>
+-        <p className="mt-4 max-w-[42ch] text-[1.0625rem] leading-relaxed">Questions about a pack, an order or buying in bulk. Write, call or send the form.</p>
+-        {rows.length > 0 && (
+-          <table className="pack-table mt-8">
+-            <caption className="sr-only">How to reach Parosa</caption>
+-            <tbody>
+-              {rows.map(([k, v]) => (
+-                <tr key={k}>
+-                  <th scope="row">{k}</th>
+-                  <td>{v}</td>
+-                </tr>
+-              ))}
+-            </tbody>
+-          </table>
++        <p className="mt-3 max-w-[42ch] text-[1.0625rem] leading-relaxed">A pack, an order or buying in bulk: pick what suits you.</p>
++        {actions.length > 0 && (
++          <ul className="mt-6 grid gap-2">
++            {actions.map(({ icon: Icon, label, value, href, tone }) => (
++              <li key={label}>
++                <a href={href} rel={href.startsWith('http') ? 'noopener' : undefined} className="flex min-h-16 items-center gap-3 rounded-[10px] border border-rule p-3 hover:border-neel">
++                  <span className={`field-${tone} grid h-10 w-10 shrink-0 place-items-center rounded-full text-neel`} aria-hidden><Icon size={20} strokeWidth={2} /></span>
++                  <span className="min-w-0 flex-1">
++                    <span className="block font-semibold">{label}</span>
++                    <span className="block truncate text-[0.9375rem] text-slate tnum">{value}</span>
++                  </span>
++                  <ChevronRight size={20} strokeWidth={1.75} aria-hidden className="shrink-0 text-slate" />
++                </a>
++              </li>
++            ))}
++          </ul>
++        )}
++        <Link to="/account/orders" className="mt-3 flex min-h-16 items-center gap-3 rounded-[10px] bg-dhundh p-3 hover:bg-rule">
++          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-chuna" aria-hidden><Package size={20} strokeWidth={2} /></span>
++          <span className="flex-1">
++            <span className="block font-semibold">About an order?</span>
++            <span className="block text-[0.9375rem] text-slate">Track, cancel or report a problem in My orders. Usually quicker.</span>
++          </span>
++          <ChevronRight size={20} strokeWidth={1.75} aria-hidden className="shrink-0 text-slate" />
++        </Link>
++        {more.length > 0 && (
++          <dl className="mt-6 space-y-4">
++            {more.map(({ icon: Icon, label, value }) => (
++              <div key={label} className="flex gap-3">
++                <Icon size={20} strokeWidth={1.75} aria-hidden className="mt-0.5 shrink-0 text-slate" />
++                <div>
++                  <dt className="t-meta text-slate">{label}</dt>
++                  <dd className="mt-0.5 font-medium">{value}</dd>
++                </div>
++              </div>
++            ))}
++          </dl>
+         )}
+-        <div className="mt-8 bg-dhundh p-5">
+-          <h2 className="t-h3">About an order?</h2>
+-          <p className="mt-2 text-[0.9375rem]">
+-            Track it, cancel it before it is packed, or report a problem from <Link to="/account/orders" className="link font-semibold">My orders</Link>.
+-            It is usually quicker than writing.
+-          </p>
+-        </div>
+         <p className="mt-6 text-[0.9375rem] text-slate">
+           Want to sell Parosa? <Link to="/distributors" className="link text-neel">Use the distributor form</Link>.
+         </p>
+diff --git a/app/routes/distributors.jsx b/app/routes/distributors.jsx
+index ded4354..e2efd16 100644
+--- a/app/routes/distributors.jsx
++++ b/app/routes/distributors.jsx
+@@ -1,4 +1,6 @@
+ import { Link, useLoaderData } from 'react-router';
++import { ClipboardList, PhoneCall, Truck } from 'lucide-react';
++import { Steps, Tabs } from '../components/interactive.jsx';
+ import { LeadForm, INDIAN_STATES } from '../components/LeadForm.jsx';
+ import { rootFromMatches } from '../components/schema.js';
+ import { CATEGORY_COPY, sentence } from '../components/shop-copy.js';
+@@ -42,40 +44,50 @@ export default function Distributors() {
+   const { lines } = useLoaderData();
+   return (
+     <div className="page grid gap-12 pt-8 md:grid-cols-12 md:gap-8 md:pt-14">
+-      <div className="md:col-span-5">
++      <div className="min-w-0 md:col-span-5">
+         <h1 className="t-h1">Stock Parosa</h1>
+-        <p className="mt-4 max-w-[44ch] text-[1.0625rem] leading-relaxed">
+-          For kirana stores, wholesalers and distributors. Tell us where you are and what you sell, and we will call you back
+-          with prices and terms.
+-        </p>
++        <p className="mt-3 max-w-[44ch] text-[1.0625rem] leading-relaxed">For kirana stores, wholesalers and distributors.</p>
++
++        <h2 className="t-h3 mt-8">How it works</h2>
++        <Steps
++          className="mt-3 min-[900px]:!grid-flow-row min-[900px]:!grid-cols-1"
++          label="How stocking Parosa works"
++          steps={[
++            { icon: ClipboardList, title: 'Tell us about your business', text: 'Where you are and what you sell.' },
++            { icon: PhoneCall, title: 'We call you back', text: 'With prices and terms.' },
++            { icon: Truck, title: 'Place your first order', text: 'Atta, spices and oil from one supplier.' },
++          ]}
++        />
+ 
+         <h2 className="t-h3 mt-10">What we supply</h2>
+-        <dl className="mt-3 border-t-2 border-neel">
+-          {lines.map(({ category, products }) => (
+-            <div key={category.slug} className="border-b border-rule py-4">
+-              <dt className="flex items-center gap-2 font-semibold">
+-                <span aria-hidden className={`field-${category.color || 'haze'} h-3 w-3`} />
+-                {CATEGORY_COPY[category.slug]?.title || sentence(category.name)}
+-              </dt>
+-              <dd className="mt-2">
+-                <ul className="space-y-1 text-[0.9375rem]">
+-                  {products.map((p) => (
+-                    <li key={p.name} className="flex flex-wrap justify-between gap-x-4">
+-                      <span>{p.name}</span>
+-                      <span className="tnum text-slate">{p.sizes.join(' · ')}</span>
+-                    </li>
+-                  ))}
+-                </ul>
+-              </dd>
+-            </div>
+-          ))}
+-        </dl>
++        <Tabs
++          label="Products we supply"
++          className="mt-2"
++          tabs={lines.map(({ category, products }) => ({
++            id: category.slug,
++            label: CATEGORY_COPY[category.slug]?.title || sentence(category.name),
++            content: (
++              <ul className="space-y-2">
++                {products.map((p) => (
++                  <li key={p.name} className="rounded-[10px] bg-dhundh p-3.5">
++                    <p className="font-semibold">{p.name}</p>
++                    <ul className="mt-2 flex flex-wrap gap-1.5" aria-label={`${p.name} sizes`}>
++                      {p.sizes.map((sz) => (
++                        <li key={sz} className="tnum rounded-full bg-chuna px-2.5 py-0.5 text-[0.8125rem] font-medium">{sz}</li>
++                      ))}
++                    </ul>
++                  </li>
++                ))}
++              </ul>
++            ),
++          }))}
++        />
+         <p className="mt-5 text-[0.9375rem] text-slate">
+           Buying for your own kitchen? <Link to="/products" className="link text-neel">Order online</Link>.
+         </p>
+       </div>
+ 
+-      <section aria-labelledby="dist-form" className="md:col-span-6 md:col-start-7">
++      <section aria-labelledby="dist-form" className="min-w-0 md:col-span-6 md:col-start-7">
+         <h2 id="dist-form" className="t-h2">Tell us about your business</h2>
+         <p className="mt-2 text-slate">Fields marked optional can be left empty.</p>
+         <LeadForm
+diff --git a/app/routes/home.jsx b/app/routes/home.jsx
+index 7347a34..ea9d740 100644
+--- a/app/routes/home.jsx
++++ b/app/routes/home.jsx
+@@ -1,5 +1,7 @@
+ import { useEffect } from 'react';
+ import { Link, useLoaderData, useRouteLoaderData } from 'react-router';
++import { ArrowRight, Banknote, Clock, Factory, FlaskConical, PackageCheck, RotateCcw, ShieldCheck, Truck, Wheat, Droplet, Flame } from 'lucide-react';
++import { Chips, FactGrid, Steps } from '../components/interactive.jsx';
+ import { ProductTile } from '../components/ProductTile.jsx';
+ import { Button, ProductImage } from '../components/ui.jsx';
+ import { CATEGORY_COPY, sentence } from '../components/shop-copy.js';
+@@ -49,7 +51,7 @@ export default function Home() {
+   const { settings } = useRouteLoaderData('root');
+   return (
+     <>
+-      <Hero packs={hero} />
++      <Hero packs={hero} settings={settings} />
+       {shelves.map((s, i) => (
+         <Shelf key={s.category.slug} category={s.category} products={s.products} first={i === 0} />
+       ))}
+@@ -59,7 +61,14 @@ export default function Home() {
+   );
+ }
+ 
+-function Hero({ packs }) {
++function Hero({ packs, settings }) {
++  const ship = settings?.shipping || {};
++  const cod = settings?.cod || {};
++  const trust = [
++    { icon: Factory, label: 'Made at our own unit' },
++    ship.freeShippingThresholdPaise > 0 && { icon: Truck, label: `Free delivery over ${rupees(ship.freeShippingThresholdPaise)}` },
++    cod.enabled && { icon: Banknote, label: 'Cash on delivery' },
++  ];
+   useEffect(() => {
+     // The arrival plays once per session. Mark it after it has finished so it is never cut short.
+     try {
+@@ -76,32 +85,38 @@ function Hero({ packs }) {
+   return (
+     <section aria-labelledby="hero-title" className="page grid gap-8 pb-16 pt-8 md:grid-cols-12 md:gap-6 md:pb-24 md:pt-12">
+       <div className="flex flex-col justify-center md:col-span-5 md:pr-4">
+-        <p lang="hi" className="deva-display text-[3.4rem] leading-[1.18] sm:text-[4.5rem] lg:text-[6rem]">
++        <p lang="hi" className="deva-display text-[2.75rem] leading-[1.15] sm:text-[4.5rem] lg:text-[6rem]">
+           परोसा का
+           <br />
+           भरोसा
+         </p>
+-        <h1 id="hero-title" className="mt-5 max-w-[24ch] text-[1.3125rem] font-medium leading-snug md:text-2xl" style={{ fontVariationSettings: "'wdth' 92" }}>
++        <h1 id="hero-title" className="mt-3 max-w-[24ch] text-[1.1875rem] font-medium leading-snug md:mt-5 md:text-2xl" style={{ fontVariationSettings: "'wdth' 92" }}>
+           Atta, masale and kachi ghani mustard oil, made at our own unit in Rajasthan.
+         </h1>
+-        <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3">
++        <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 md:mt-8">
+           <Button to="/products" size="lg">Shop staples</Button>
+           <Link to="/stores" className="link font-semibold">Find a shop near you</Link>
+         </div>
++        <Chips className="mt-6" items={trust} />
+       </div>
+ 
+-      <ul className="-mx-4 grid grid-cols-3 gap-1.5 sm:mx-0 sm:gap-2 md:col-span-7" aria-label="Our three staples">
++      <ul className="-mx-4 flex snap-x snap-mandatory gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 md:col-span-7 [&::-webkit-scrollbar]:hidden" aria-label="Our three staples">
+         {packs.map((h, i) => (
+-          <li key={h.category}>
++          <li key={h.category} className="w-[64vw] shrink-0 snap-start sm:w-auto">
+             <Link
+               to={`/category/${h.category}`}
+-              className={`shelf-field field-${h.color} group relative flex h-[16rem] flex-col overflow-hidden sm:h-[24rem] lg:h-[31rem]`}
++              className={`shelf-field field-${h.color} group relative flex h-[20rem] flex-col overflow-hidden rounded-[10px] sm:h-[24rem] sm:rounded-none lg:h-[31rem]`}
+               style={{ '--i': i }}
+             >
+-              <span className="relative z-10 p-3 text-neel md:p-5">
+-                <span lang="hi" className="deva-display block text-[1.35rem] leading-tight md:text-[2.1rem]">{HERO_HI[h.category]}</span>
+-                <span className="mt-0.5 block text-[0.9375rem] font-semibold group-hover:underline md:text-base">
+-                  {h.category === 'atta' ? 'Atta' : h.category === 'spices' ? 'Spices' : 'Mustard oil'}
++              <span className="relative z-10 flex items-start justify-between gap-2 p-4 text-neel md:p-5">
++                <span>
++                  <span lang="hi" className="deva-display block text-[1.75rem] leading-tight md:text-[2.1rem]">{HERO_HI[h.category]}</span>
++                  <span className="mt-0.5 block text-base font-semibold group-hover:underline">
++                    {h.category === 'atta' ? 'Atta' : h.category === 'spices' ? 'Spices' : 'Mustard oil'}
++                  </span>
++                </span>
++                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-chuna/85 transition-transform group-hover:translate-x-0.5" aria-hidden>
++                  <ArrowRight size={18} strokeWidth={2} />
+                 </span>
+               </span>
+               <span className="tile-shadow absolute bottom-[7%] left-1/2 h-[4%] w-[58%] -translate-x-1/2 rounded-[50%] bg-neel/25 blur-md" aria-hidden />
+@@ -111,7 +126,7 @@ function Hero({ packs }) {
+                   alt={`${h.product.name} pack`}
+                   priority
+                   sizes="(min-width: 1024px) 270px, (min-width: 640px) 30vw, 34vw"
+-                  className="h-auto w-[104%] max-w-none object-contain lg:w-[128%]"
++                  className="h-auto w-[86%] max-w-none object-contain sm:w-[104%] lg:w-[128%]"
+                 />
+               </span>
+             </Link>
+@@ -157,79 +172,81 @@ function Proof({ settings }) {
+   const ship = settings?.shipping || {};
+   const cod = settings?.cod || {};
+   const returnDays = settings?.orders?.returnWindowDays;
+-  const rows = [
+-    ['Made at', 'Milled and packed in Rajasthan, at our own unit.'],
+-    s.fssaiLicense && ['FSSAI licence', <span className="tnum" key="f">{s.fssaiLicense}</span>],
+-    ship.freeShippingThresholdPaise > 0 && [
+-      'Delivery',
+-      `Free on orders over ${rupees(ship.freeShippingThresholdPaise)}.${ship.flatFeePaise ? ` ${rupees(ship.flatFeePaise)} below that.` : ''}`,
+-    ],
+-    ship.defaultMinDays && ['Usually arrives', `In ${ship.defaultMinDays}–${ship.defaultMaxDays} days, anywhere we deliver.`],
+-    cod.enabled && [
+-      'Cash on delivery',
+-      `On orders from ${rupees(cod.minOrderPaise)}${cod.maxOrderPaise ? ` to ${rupees(cod.maxOrderPaise)}` : ''}${cod.feePaise ? `, with a ${rupees(cod.feePaise)} fee` : ''}.`,
+-    ],
+-    ['Changed your mind', 'Cancel from My orders any time before we pack it.'],
+-    returnDays > 0 && ['Damaged or wrong item', `Tell us within ${returnDays} day${returnDays === 1 ? '' : 's'} of delivery, with a photo.`],
+-  ].filter(Boolean);
++  const items = [
++    { icon: Factory, title: 'Made by us', text: 'Milled and packed at our own unit in Rajasthan.', tone: 'haldi' },
++    ship.freeShippingThresholdPaise > 0 && {
++      icon: Truck,
++      title: `Free delivery over ${rupees(ship.freeShippingThresholdPaise)}`,
++      text: ship.flatFeePaise ? `${rupees(ship.flatFeePaise)} below that.` : 'Anywhere we deliver.',
++      tone: 'aasmani',
++    },
++    ship.defaultMinDays && { icon: Clock, title: `Arrives in ${ship.defaultMinDays}–${ship.defaultMaxDays} days`, text: 'Anywhere we deliver.', tone: 'dhania' },
++    cod.enabled && {
++      icon: Banknote,
++      title: 'Cash on delivery',
++      text: `${rupees(cod.minOrderPaise)}${cod.maxOrderPaise ? `–${rupees(cod.maxOrderPaise)}` : '+'} orders${cod.feePaise ? `, ${rupees(cod.feePaise)} fee` : ''}.`,
++      tone: 'sarson',
++    },
++    { icon: RotateCcw, title: 'Cancel any time', text: 'From My orders, until we pack it.', tone: 'haldi' },
++    returnDays > 0 && { icon: PackageCheck, title: 'Damaged or wrong?', text: `Tell us within ${returnDays} day${returnDays === 1 ? '' : 's'}, with a photo.`, tone: 'mirch' },
++    s.fssaiLicense && { icon: ShieldCheck, title: 'FSSAI licensed', text: <span className="tnum">Lic. {s.fssaiLicense}</span>, tone: 'dhania' },
++  ];
+ 
+   return (
+-    <section aria-labelledby="proof-title" className="page mt-20 grid gap-8 md:mt-32 md:grid-cols-12">
+-      <div className="md:col-span-4">
+-        <h2 id="proof-title" className="t-h2 max-w-[14ch]">The back of the pack</h2>
+-        <p className="mt-3 max-w-[38ch] text-slate">
+-          What we can promise, in plain words. If it is not true, it is not written here.
+-        </p>
+-        <p className="mt-4 flex gap-x-5 gap-y-2 flex-wrap">
++    <section aria-labelledby="proof-title" className="page mt-20 md:mt-32">
++      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
++        <div>
++          <h2 id="proof-title" className="t-h2">The back of the pack</h2>
++          <p className="mt-2 max-w-[44ch] text-slate">What we promise, in plain words.</p>
++        </div>
++        <p className="flex flex-wrap gap-x-5 gap-y-2">
+           <Link to="/shipping" className="link font-semibold">Shipping</Link>
+-          <Link to="/refunds" className="link font-semibold">Cancellations and refunds</Link>
++          <Link to="/refunds" className="link font-semibold">Refunds</Link>
+         </p>
+       </div>
+-      <table className="pack-table md:col-span-7 md:col-start-6">
+-        <caption className="sr-only">Parosa facts</caption>
+-        <tbody>
+-          {rows.map(([k, v]) => (
+-            <tr key={k}>
+-              <th scope="row">{k}</th>
+-              <td>{v}</td>
+-            </tr>
+-          ))}
+-        </tbody>
+-      </table>
++      <FactGrid items={items} cols={4} className="mt-6" />
+     </section>
+   );
+ }
+ 
++const MILL_STEPS = [
++  { icon: Flame, title: 'Spices ground', text: 'Haldi, dhania and red chillies, at the unit.' },
++  { icon: Wheat, title: 'Atta on a chakki', text: 'Stone-ground, so bran and germ stay in.' },
++  { icon: Droplet, title: 'Oil pressed', text: 'Kachi ghani: mustard seed in, oil out.' },
++  { icon: FlaskConical, title: 'Checked and packed', text: 'In our own lab, then packed by us.' },
++];
++
+ function MillTeaser() {
+   return (
+     <section aria-labelledby="mill-title" className="mt-20 md:mt-32">
+       <div className="page grid items-end gap-6 md:grid-cols-12 md:gap-8">
+-        <figure className="-mx-4 sm:mx-0 md:col-span-7">
++        <figure className="-mx-4 sm:mx-0 md:col-span-6">
+           <picture>
+-            <source type="image/avif" srcSet="/media/story/oil-mill-800.avif 800w, /media/story/oil-mill-1200.avif 1200w" sizes="(min-width: 768px) 680px, 100vw" />
++            <source type="image/avif" srcSet="/media/story/oil-mill-800.avif 800w, /media/story/oil-mill-1200.avif 1200w" sizes="(min-width: 768px) 580px, 100vw" />
+             <img
+               src="/media/story/oil-mill-800.webp"
+               srcSet="/media/story/oil-mill-800.webp 800w, /media/story/oil-mill-1200.webp 1200w"
+-              sizes="(min-width: 768px) 680px, 100vw"
++              sizes="(min-width: 768px) 580px, 100vw"
+               width="1200"
+               height="800"
+               loading="lazy"
+               decoding="async"
+               alt="Oil expellers on the mill floor, with a worker standing beside them"
+-              className="aspect-[3/2] w-full object-cover"
++              className="aspect-[3/2] w-full object-cover sm:rounded-[10px]"
+             />
+           </picture>
+-          <figcaption className="t-meta mt-2 px-4 text-slate sm:px-0">The oil mill.</figcaption>
+         </figure>
+-        <div className="md:col-span-5 md:pb-10">
++        <div className="md:col-span-6">
+           <h2 id="mill-title" className="t-h2 max-w-[16ch]">We make it ourselves</h2>
+-          <p className="mt-3 max-w-[42ch]">
+-            Every Parosa pack is made and filled at our own unit in Rajasthan. Vikas and Sunil run it.
+-            Here is the mill, the packing line and the lab.
+-          </p>
+-          <Link to="/about" className="link mt-5 inline-block font-semibold">See the mill</Link>
++          <p className="mt-2 max-w-[42ch] text-slate">One unit in Rajasthan, run by Vikas and Sunil.</p>
++          <Link to="/about" className="mt-4 inline-flex min-h-11 items-center gap-2 font-semibold">
++            <span className="link">See the mill</span> <ArrowRight size={18} strokeWidth={2} aria-hidden />
++          </Link>
+         </div>
+       </div>
++      <div className="page mt-6">
++        <Steps steps={MILL_STEPS} label="How Parosa is made" />
++      </div>
+     </section>
+   );
+ }
+diff --git a/app/routes/product.jsx b/app/routes/product.jsx
+index 1607ab8..948aa86 100644
+--- a/app/routes/product.jsx
++++ b/app/routes/product.jsx
+@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
+ import { track, rupeesValue } from '../lib/pixel.js';
+ import { Link, data, useLoaderData, useNavigate, useRouteLoaderData } from 'react-router';
+ import { AnimatePresence, motion } from 'framer-motion';
+-import { Check, Truck } from 'lucide-react';
++import { Banknote, CalendarClock, Check, Globe2, Leaf, MapPin, Package, Phone, RotateCcw, ShieldCheck, Thermometer, Truck, Wheat } from 'lucide-react';
++import { Chips, FactGrid, Tabs } from '../components/interactive.jsx';
+ import { useCart, QtyStepper } from '../components/cart.jsx';
+ import { ProductTile } from '../components/ProductTile.jsx';
+ import { Breadcrumbs } from '../components/Breadcrumbs.jsx';
+@@ -161,6 +162,7 @@ function Pdp({ p, related, reviews, eligibility, faqs, together, user }) {
+           {p.nameHi && <p lang="hi" className="mt-1 text-2xl font-semibold text-slate">{p.nameHi}</p>}
+           {p.subtitle && p.subtitle !== p.nameHi && <p className="mt-2 text-slate">{p.subtitle}</p>}
+           {p.rating && <RatingSummary rating={p.rating} href="#reviews" className="mt-3" />}
++          {p.highlights?.length > 0 && <Chips className="mt-4" items={p.highlights.slice(0, 3).map((h) => ({ icon: Check, label: h }))} />}
+ 
+           {v && (
+             <div className="mt-6">
+@@ -232,39 +234,22 @@ function Pdp({ p, related, reviews, eligibility, faqs, together, user }) {
+         </div>
+       </div>
+ 
+-      <section aria-labelledby="about-title" className="page mt-16 grid gap-10 md:mt-24 md:grid-cols-12 md:gap-8">
+-        <div className="md:col-span-5">
+-          <h2 id="about-title" className="t-h2">About this {p.category?.slug === 'mustard-oil' ? 'oil' : p.category?.slug === 'atta' ? 'atta' : p.category?.slug === 'combos' ? 'box' : 'spice'}</h2>
+-          {p.description && <p className="mt-4 max-w-[52ch] text-[1.0625rem]">{p.description}</p>}
+-          {p.highlights?.length > 0 && (
+-            <ul className="mt-6 space-y-3">
+-              {p.highlights.map((h) => (
+-                <li key={h} className="flex gap-3">
+-                  <Check size={20} strokeWidth={2} className="mt-0.5 shrink-0 text-dhania" aria-hidden />
+-                  <span className="font-medium">{h}</span>
+-                </li>
+-              ))}
+-            </ul>
+-          )}
+-          {p.category?.slug === 'atta' && (
+-            <p className="mt-8 max-w-[44ch] text-slate">
+-              Why a chakki keeps the bran and germ in, and a roller mill does not: <Link to="/atta" className="link font-semibold text-neel">inside a grain of wheat</Link>.
+-            </p>
+-          )}
+-        </div>
+-        <div className="md:col-span-7">
+-          <h2 className="t-h2">Back of the pack</h2>
+-          <BackOfPack p={p} v={v} settings={settings} />
+-        </div>
++      <section aria-labelledby="details-title" className="page mt-14 md:mt-20">
++        <h2 id="details-title" className="t-h2">
++          About this {p.category?.slug === 'mustard-oil' ? 'oil' : p.category?.slug === 'atta' ? 'atta' : p.category?.slug === 'combos' ? 'box' : 'spice'}
++        </h2>
++        <Tabs
++          label={`${p.name} details`}
++          className="mt-4"
++          tabs={[
++            { id: 'overview', label: 'Overview', content: <Overview p={p} /> },
++            { id: 'pack', label: 'Pack details', content: <BackOfPack p={p} v={v} settings={settings} /> },
++            faqs.length > 0 && { id: 'faq', label: `Questions (${faqs.length})`, content: <FaqList faqs={faqs} /> },
++            { id: 'delivery', label: 'Delivery', content: <DeliveryTab settings={settings} /> },
++          ]}
++        />
+       </section>
+ 
+-      {faqs.length > 0 && (
+-        <section aria-labelledby="faq-title" className="page mt-20 grid gap-6 md:mt-28 md:grid-cols-12 md:gap-8">
+-          <h2 id="faq-title" className="t-h2 md:col-span-4">Questions about {p.name.toLowerCase()}</h2>
+-          <FaqList faqs={faqs} className="md:col-span-8" />
+-        </section>
+-      )}
+-
+       {v?.inStock && together?.products?.length > 0 && <BoughtTogether product={p} variant={v} picks={together.products} fromOrders={together.fromOrders} />}
+ 
+       <ReviewsSection product={p} initial={reviews} eligibility={eligibility} />
+@@ -320,17 +305,17 @@ function AddButton({ state, disabled, onClick, className = '', size = 'lg' }) {
+ function DeliveryFacts({ settings }) {
+   const ship = settings?.shipping || {};
+   const cod = settings?.cod || {};
+-  const lines = [
+-    ship.freeShippingThresholdPaise > 0 &&
+-      `Free delivery on orders over ${rupees(ship.freeShippingThresholdPaise)}${ship.flatFeePaise ? `; ${rupees(ship.flatFeePaise)} below that` : ''}.`,
+-    cod.enabled && `Cash on delivery on orders from ${rupees(cod.minOrderPaise)}${cod.maxOrderPaise ? ` to ${rupees(cod.maxOrderPaise)}` : ''}.`,
+-  ].filter(Boolean);
+-  if (!lines.length) return null;
+-  return (
+-    <ul className="mt-6 space-y-1 border-t border-rule pt-5 t-meta text-slate">
+-      {lines.map((l) => <li key={l}>{l}</li>)}
+-    </ul>
+-  );
++  const returnDays = settings?.orders?.returnWindowDays;
++  const items = [
++    ship.freeShippingThresholdPaise > 0 && {
++      icon: Truck,
++      label: `Free delivery over ${rupees(ship.freeShippingThresholdPaise)}${ship.flatFeePaise ? ` (else ${rupees(ship.flatFeePaise)})` : ''}`,
++    },
++    cod.enabled && { icon: Banknote, label: `Cash on delivery${cod.maxOrderPaise ? ` up to ${rupees(cod.maxOrderPaise)}` : ''}` },
++    returnDays > 0 && { icon: RotateCcw, label: `Damaged or wrong? ${returnDays}-day help` },
++  ];
++  if (!items.some(Boolean)) return null;
++  return <Chips className="mt-6 border-t border-rule pt-5" items={items} />;
+ }
+ 
+ function DeliveryCheck() {
+@@ -416,38 +401,97 @@ function DeliveryCheck() {
+   );
+ }
+ 
++function Overview({ p }) {
++  const HIGHLIGHT_ICONS = [Wheat, Leaf, ShieldCheck, Check];
++  return (
++    <div className="grid gap-6 md:grid-cols-12 md:gap-8">
++      {p.description && <p className="max-w-[56ch] text-[1.0625rem] md:col-span-6">{p.description}</p>}
++      <div className="md:col-span-6">
++        {p.highlights?.length > 0 && (
++          <FactGrid cols={3} className="md:!grid-cols-2" items={p.highlights.map((h, i) => ({ icon: HIGHLIGHT_ICONS[i % HIGHLIGHT_ICONS.length], title: h, tone: ['haldi', 'dhania', 'aasmani', 'sarson'][i % 4] }))} />
++        )}
++        {p.category?.slug === 'atta' && (
++          <Link to="/atta" className="mt-4 flex items-center justify-between gap-3 rounded-[10px] border border-rule p-4 font-semibold hover:border-neel">
++            <span>Why a chakki keeps the bran and germ in</span>
++            <span aria-hidden>→</span>
++          </Link>
++        )}
++      </div>
++    </div>
++  );
++}
++
++function DeliveryTab({ settings }) {
++  const ship = settings?.shipping || {};
++  const cod = settings?.cod || {};
++  const returnDays = settings?.orders?.returnWindowDays;
++  return (
++    <div className="grid gap-6 md:grid-cols-12 md:gap-8">
++      <FactGrid
++        cols={3}
++        className="md:col-span-7 md:!grid-cols-2"
++        items={[
++          ship.freeShippingThresholdPaise > 0 && {
++            icon: Truck,
++            title: `Free over ${rupees(ship.freeShippingThresholdPaise)}`,
++            text: ship.flatFeePaise ? `${rupees(ship.flatFeePaise)} delivery below that.` : null,
++            tone: 'aasmani',
++          },
++          ship.defaultMinDays && { icon: CalendarClock, title: `${ship.defaultMinDays}–${ship.defaultMaxDays} days`, text: 'Usual time to arrive.', tone: 'dhania' },
++          cod.enabled && {
++            icon: Banknote,
++            title: 'Cash on delivery',
++            text: `On orders ${rupees(cod.minOrderPaise)}${cod.maxOrderPaise ? `–${rupees(cod.maxOrderPaise)}` : ' and up'}${cod.feePaise ? `, ${rupees(cod.feePaise)} fee` : ''}.`,
++            tone: 'sarson',
++          },
++          { icon: RotateCcw, title: 'Cancel any time', text: 'From My orders, until we pack it.', tone: 'haldi' },
++          returnDays > 0 && { icon: Package, title: 'Damaged or wrong?', text: `Tell us within ${returnDays} day${returnDays === 1 ? '' : 's'}, with a photo.`, tone: 'mirch' },
++        ]}
++      />
++      <div className="md:col-span-5">
++        <p className="flex flex-wrap gap-x-5 gap-y-2">
++          <Link to="/shipping" className="link font-semibold">Shipping</Link>
++          <Link to="/refunds" className="link font-semibold">Refunds</Link>
++        </p>
++      </div>
++    </div>
++  );
++}
++
+ function BackOfPack({ p, v, settings }) {
+   const s = settings?.store || {};
+   // State has a default in settings; an address is only shown once the street line is filled in.
+   const address = s.addressLine ? [s.addressLine, s.city, s.state, s.pincode].filter(Boolean).join(', ') : '';
+   const rows = [
+-    p.ingredients && ['Ingredients', p.ingredients],
+-    v && ['Net quantity', p.variants.length > 1 ? `${v.label} (also ${p.variants.filter((x) => x.id !== v.id).map((x) => x.label).join(', ')})` : v.label],
+-    p.shelfLifeDays && ['Best before', shelfLife(p.shelfLifeDays)],
+-    p.storageInstructions && ['Storage', p.storageInstructions],
+-    ['Country of origin', p.countryOfOrigin || 'India'],
+-    s.legalName && ['Made and packed by', address ? `${s.legalName}, ${address}` : s.legalName],
+-    s.fssaiLicense && ['FSSAI licence no.', <span key="f" className="tnum">{s.fssaiLicense}</span>],
+-    [
+-      'Food type',
+-      <span key="veg" className="inline-flex items-center gap-2">
+-        <VegMark /> Vegetarian
+-      </span>,
+-    ],
+-    (s.supportPhone || s.supportEmail) && ['Customer care', [s.supportPhone, s.supportEmail].filter(Boolean).join(' · ')],
++    p.ingredients && { icon: Wheat, k: 'Ingredients', val: p.ingredients },
++    v && { icon: Package, k: 'Net quantity', val: p.variants.length > 1 ? `${v.label} (also ${p.variants.filter((x) => x.id !== v.id).map((x) => x.label).join(', ')})` : v.label },
++    p.shelfLifeDays && { icon: CalendarClock, k: 'Best before', val: shelfLife(p.shelfLifeDays) },
++    p.storageInstructions && { icon: Thermometer, k: 'Storage', val: p.storageInstructions, wide: true },
++    { icon: Globe2, k: 'Country of origin', val: p.countryOfOrigin || 'India' },
++    {
++      icon: Leaf,
++      k: 'Food type',
++      val: (
++        <span className="inline-flex items-center gap-2">
++          <VegMark /> Vegetarian
++        </span>
++      ),
++    },
++    s.legalName && { icon: MapPin, k: 'Made and packed by', val: address ? `${s.legalName}, ${address}` : s.legalName, wide: true },
++    s.fssaiLicense && { icon: ShieldCheck, k: 'FSSAI licence no.', val: <span className="tnum">{s.fssaiLicense}</span> },
++    (s.supportPhone || s.supportEmail) && { icon: Phone, k: 'Customer care', val: [s.supportPhone, s.supportEmail].filter(Boolean).join(' · '), wide: true },
+   ].filter(Boolean);
+   return (
+-    <table className="pack-table mt-4">
+-      <caption className="sr-only">Pack details for {p.name}</caption>
+-      <tbody>
+-        {rows.map(([k, val]) => (
+-          <tr key={k}>
+-            <th scope="row">{k}</th>
+-            <td>{val}</td>
+-          </tr>
+-        ))}
+-      </tbody>
+-    </table>
++    <dl className="grid grid-cols-2 gap-2.5 sm:gap-3 md:grid-cols-3">
++      {rows.map(({ icon: Icon, k, val, wide }) => (
++        <div key={k} className={`rounded-[10px] bg-dhundh p-3.5 sm:p-4 ${wide ? 'col-span-2 md:col-span-1' : ''}`}>
++          <dt className="flex items-center gap-2 text-[0.8125rem] font-medium text-slate">
++            <Icon size={16} strokeWidth={1.75} aria-hidden /> {k}
++          </dt>
++          <dd className="mt-1 break-words text-[0.9375rem] font-semibold leading-snug">{val}</dd>
++        </div>
++      ))}
++    </dl>
+   );
+ }
+ 
+diff --git a/app/routes/products.jsx b/app/routes/products.jsx
+index 226ee94..48992a1 100644
+--- a/app/routes/products.jsx
++++ b/app/routes/products.jsx
+@@ -1,4 +1,5 @@
+ import { useEffect, useRef, useState } from 'react';
++import { ReadMore } from '../components/interactive.jsx';
+ import { Form, Link, data, useLoaderData, useLocation, useNavigate, useNavigation } from 'react-router';
+ import { AnimatePresence, motion } from 'framer-motion';
+ import { Search, X } from 'lucide-react';
+@@ -155,7 +156,7 @@ export default function Shop() {
+       {category ? (
+         <header className={`field-${category.color || 'haze'} overflow-hidden`}>
+           <div className="page grid md:grid-cols-12 md:items-end">
+-            <div className="pb-10 pt-6 md:col-span-7 md:pb-16 md:pt-8">
++            <div className="pb-7 pt-5 md:col-span-7 md:pb-16 md:pt-8">
+               <Breadcrumbs
+                 onField
+                 items={[
+@@ -164,19 +165,21 @@ export default function Shop() {
+                   { name: sentence(category.name), to: base },
+                 ]}
+               />
+-              <h1 className="t-display mt-8 text-neel md:mt-14">
++              <h1 className="t-display mt-5 text-[2.75rem] text-neel md:mt-14 md:text-[clamp(3rem,2rem+5vw,6rem)]">
+                 {copy.title || sentence(category.name)}
+               </h1>
+-              {copy.hi && <p lang="hi" className="deva-display mt-2 text-3xl md:text-4xl">{copy.hi}</p>}
+-              <p className="mt-5 max-w-[52ch] text-[1.0625rem] font-medium leading-relaxed">
+-                {copy.intro || category.description}
+-                {category.slug === 'atta' && (
+-                  <>
+-                    {' '}
+-                    <Link to="/atta" className="link font-semibold">Why the bran and germ matter</Link>.
+-                  </>
+-                )}
+-              </p>
++              {copy.hi && <p lang="hi" className="deva-display mt-1 text-2xl md:mt-2 md:text-4xl">{copy.hi}</p>}
++              <ReadMore className="mt-4 max-w-[52ch] md:mt-5" lines={2}>
++                <p className="text-[1.0625rem] font-medium leading-relaxed">
++                  {copy.intro || category.description}
++                  {category.slug === 'atta' && (
++                    <>
++                      {' '}
++                      <Link to="/atta" className="link font-semibold">Why the bran and germ matter</Link>.
++                    </>
++                  )}
++                </p>
++              </ReadMore>
+             </div>
+             {products[0] && (
+               <div className="relative hidden h-[22rem] md:col-span-5 md:block" aria-hidden>
+@@ -210,8 +213,8 @@ export default function Shop() {
+               ))}
+             </ul>
+           </nav>
+-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+-            <Form method="get" action={base} role="search" className="relative w-full sm:w-72" preventScrollReset>
++          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-row sm:items-center sm:gap-3">
++            <Form method="get" action={base} role="search" className="relative col-span-2 w-full sm:w-72" preventScrollReset>
+               <label htmlFor="search" className="sr-only">Search products</label>
+               <input
+                 ref={searchRef}
+@@ -230,15 +233,15 @@ export default function Shop() {
+                 <Search size={20} strokeWidth={1.75} />
+               </button>
+             </Form>
+-            <div className="flex items-center gap-2">
++            <div className="flex min-w-0 items-center gap-2">
+               <label htmlFor="price" className="sr-only">Price</label>
+-              <select id="price" value={price} onChange={changePrice} className="input flex-1 sm:w-auto sm:min-w-40 sm:flex-none">
++              <select id="price" value={price} onChange={changePrice} className="input min-w-0 flex-1 sm:w-auto sm:min-w-40 sm:flex-none">
+                 {PRICES.map(([k, label]) => <option key={k || 'any'} value={k}>{label}</option>)}
+               </select>
+             </div>
+-            <div className="flex items-center gap-2">
+-              <label htmlFor="sort" className="t-meta text-slate">Sort</label>
+-              <select id="sort" value={sort} onChange={changeSort} className="input flex-1 sm:w-auto sm:min-w-44 sm:flex-none">
++            <div className="flex min-w-0 items-center gap-2">
++              <label htmlFor="sort" className="t-meta sr-only text-slate sm:not-sr-only">Sort</label>
++              <select id="sort" value={sort} onChange={changeSort} className="input min-w-0 flex-1 sm:w-auto sm:min-w-44 sm:flex-none">
+                 {SORTS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+               </select>
+             </div>
+diff --git a/app/styles/app.css b/app/styles/app.css
+index a8dd9c9..db97185 100644
+--- a/app/styles/app.css
++++ b/app/styles/app.css
+@@ -190,6 +190,13 @@
+   @media (min-width: 640px) { .rail { grid-auto-columns: 29vw; gap: 16px; padding-inline: 24px; margin-inline: -24px; scroll-padding-inline: 24px; } }
+   @media (min-width: 1024px) { .rail { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; overflow: visible; padding: 0; margin: 0; } }
+ 
++  /* Numbered steps and card rows: swipe on a phone, a row of equal cards from tablets up. */
++  .rail-steps { display: grid; grid-auto-flow: column; grid-auto-columns: 68vw; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: 16px; padding-inline: 16px; margin-inline: -16px; padding-bottom: 4px; scrollbar-width: none; }
++  .rail-steps::-webkit-scrollbar { display: none; }
++  .rail-steps > * { scroll-snap-align: start; }
++  @media (min-width: 640px) { .rail-steps { grid-auto-columns: 40vw; padding-inline: 24px; margin-inline: -24px; scroll-padding-inline: 24px; } }
++  @media (min-width: 900px) { .rail-steps { grid-auto-columns: minmax(0, 1fr); overflow: visible; padding: 0; margin: 0; gap: 16px; } }
++
+   .snap-x-gallery { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+   .snap-x-gallery::-webkit-scrollbar { display: none; }
+   .snap-x-gallery > * { flex: 0 0 100%; scroll-snap-align: center; }
+-- 
+2.43.0
+
