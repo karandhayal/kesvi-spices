@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, useLoaderData, useRouteLoaderData } from 'react-router';
-import { ArrowRight, Banknote, Check, Clock, Factory, FlaskConical, Gift, PackageCheck, Plus, RotateCcw, Scale, ShieldCheck, Tag, Truck, Wheat, Droplet, Flame } from 'lucide-react';
+import { ArrowRight, Banknote, Clock, Factory, FlaskConical, Gift, PackageCheck, RotateCcw, Scale, ShieldCheck, Tag, Truck, Wheat, Droplet, Flame } from 'lucide-react';
 import { useCart } from '../components/cart.jsx';
 import { Chips, FactGrid, Steps } from '../components/interactive.jsx';
-import { ProductTile } from '../components/ProductTile.jsx';
+import { ProductTile, TileCta } from '../components/ProductTile.jsx';
 import { Button, ProductImage } from '../components/ui.jsx';
 import { CATEGORY_COPY, sentence } from '../components/shop-copy.js';
 import { organizationLd, rootFromMatches, websiteLd } from '../components/schema.js';
@@ -261,16 +261,9 @@ function ValueCard({ item, rank }) {
         <p className="font-semibold leading-snug"><Link to={`/products/${item.slug}`} className="hover:underline">{item.name}</Link></p>
         <p className="t-meta text-slate">{v.label}</p>
         <p className="mt-2"><span className="t-price text-[1.5rem]">{rupees(v.perKgPaise)}</span><span className="t-meta text-slate"> / {unit}</span></p>
-        <div className="mt-auto flex items-center justify-between gap-2 pt-3">
+        <div className="mt-auto pt-3">
           <span className="tnum font-semibold">{rupees(v.pricePaise)}</span>
-          <button
-            type="button"
-            onClick={quickAdd}
-            aria-label={state === 'added' ? `${item.name} ${v.label} added to cart` : `Add ${item.name} ${v.label} to cart`}
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-control bg-neel text-chuna hover:bg-neel-soft"
-          >
-            {state === 'added' ? <Check size={20} strokeWidth={2} aria-hidden /> : <Plus size={20} strokeWidth={2} aria-hidden />}
-          </button>
+          <TileCta product={{ slug: item.slug, name: item.name, variant: v }} inStock={v.inStock} state={state} onAdd={quickAdd} label={v.label} />
         </div>
       </div>
     </li>

@@ -147,3 +147,12 @@ describe('automatic pricing and combos', () => {
     expect((await getSettings({ fresh: true })).pricing.comboCount).toBe(1);
   });
 });
+
+describe('delivery check without Shiprocket', () => {
+  it('does not refuse every pincode when "only deliverable" is on but Shiprocket is not connected', async () => {
+    await updateSettingGroup('shipping', { requireCourierServiceability: true });
+    const res = await client(app).get('/api/serviceability?pincode=122002').expect(200);
+    expect(res.body.serviceable).toBe(true);
+    await updateSettingGroup('shipping', { requireCourierServiceability: false });
+  });
+});

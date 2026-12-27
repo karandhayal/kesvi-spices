@@ -43,7 +43,7 @@ const GROUPS = [
       ['defaultMaxDays', 'to (days)', 'int', 'Used when the courier gives no estimate.'],
       ['pickupLocationName', 'Shiprocket pickup location name', 'text', 'Exactly as named in Shiprocket → Pickup addresses.'],
       ['packagingWeightGrams', 'Packaging weight (g)', 'int', 'Added to the packs’ weight for the courier.'],
-      ['requireCourierServiceability', 'Only accept orders a courier can deliver', 'bool', 'Checks the PIN code with Shiprocket at checkout. Leave off unless Shiprocket is connected: without it, every order would be refused.', 'full'],
+      ['requireCourierServiceability', 'Only accept orders a courier can deliver', 'bool', 'Checks the PIN code with Shiprocket at checkout. Works only once Shiprocket is connected (SHIPROCKET_EMAIL and SHIPROCKET_PASSWORD); until then every pincode is accepted.', 'full'],
     ],
   },
   {

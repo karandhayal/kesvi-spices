@@ -53,8 +53,10 @@ async function sr(method, path, body) {
 /** Can we deliver to this pincode, is COD possible, and how long will it take? */
 export async function checkServiceability(pincode, { weightGrams = 1000 } = {}) {
   const settings = await getSettings();
+  // "Only accept orders a courier can deliver" needs Shiprocket to ask. Without a Shiprocket
+  // login it would refuse every pincode, so it only takes effect once Shiprocket is connected.
   const fallback = {
-    serviceable: !settings.shipping.requireCourierServiceability,
+    serviceable: !(settings.shipping.requireCourierServiceability && config.shiprocket.enabled),
     codAvailable: true,
     minDays: settings.shipping.defaultMinDays,
     maxDays: settings.shipping.defaultMaxDays,

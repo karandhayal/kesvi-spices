@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Check, Plus } from 'lucide-react';
+import { Bell, Check, ShoppingBag } from 'lucide-react';
 import { useCart } from './cart.jsx';
 import { Price, ProductImage } from './ui.jsx';
 import { HeartButton } from './wishlist.jsx';
@@ -57,24 +57,43 @@ export function ProductTile({ product, priority = false, sizes }) {
           {v?.perKgPaise && !product.isCombo ? ` · ${rupees(v.perKgPaise)}/kg` : ''}
         </p>
         {product.rating && <RatingSummary rating={product.rating} className="t-meta mt-1" />}
-        <div className="mt-auto flex items-end justify-between gap-2 pt-2">
+        <div className="mt-auto pt-2">
           {v && <Price pricePaise={v.pricePaise} mrpPaise={v.mrpPaise} />}
-          <button
-            type="button"
-            onClick={quickAdd}
-            disabled={!v?.inStock}
-            aria-label={state === 'added' ? `${product.name} added to cart` : `Add ${product.name} ${v?.label || ''} to cart`}
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-control bg-neel text-chuna transition-colors hover:bg-neel-soft disabled:bg-dhundh disabled:text-slate"
-          >
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.span key={state === 'added' ? 'ok' : 'plus'} initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.6 }} transition={{ duration: 0.12 }}>
-                {state === 'added' ? <Check size={20} strokeWidth={2} /> : <Plus size={20} strokeWidth={2} />}
-              </motion.span>
-            </AnimatePresence>
-          </button>
+          <TileCta product={product} inStock={Boolean(v?.inStock)} state={state} onAdd={quickAdd} />
         </div>
       </div>
     </article>
+  );
+}
+
+/** The tile's one big action: add to cart, or a way to hear when it is back. */
+export function TileCta({ product, inStock, state, onAdd, label }) {
+  const v = product.defaultVariant || product.variant;
+  if (!inStock) {
+    return (
+      <Link
+        to={`/products/${product.slug}`}
+        className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-control border-2 border-neel px-3 text-[0.9375rem] font-semibold text-neel transition-colors hover:bg-neel hover:text-chuna"
+      >
+        <Bell size={18} strokeWidth={2} aria-hidden /> Notify me
+      </Link>
+    );
+  }
+  const added = state === 'added';
+  return (
+    <button
+      type="button"
+      onClick={onAdd}
+      disabled={state === 'busy'}
+      aria-label={added ? `${product.name} added to cart` : `Add ${product.name} ${label || v?.label || ''} to cart`}
+      className={`cta-add mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-control px-3 text-[0.9375rem] font-bold shadow-[0_3px_0_0_rgba(29,43,79,0.35)] transition-[transform,background-color,box-shadow] duration-150 hover:-translate-y-px active:translate-y-[2px] active:shadow-none ${added ? 'bg-dhania text-chuna' : 'bg-haldi text-neel hover:bg-[#ffc61a]'}`}
+    >
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.span key={added ? 'ok' : 'add'} className="inline-flex items-center gap-2" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.14 }}>
+          {added ? <><Check size={18} strokeWidth={2.5} aria-hidden /> Added</> : <><ShoppingBag size={18} strokeWidth={2.25} aria-hidden /> {state === 'busy' ? 'Adding…' : 'Add to cart'}</>}
+        </motion.span>
+      </AnimatePresence>
+    </button>
   );
 }
 
