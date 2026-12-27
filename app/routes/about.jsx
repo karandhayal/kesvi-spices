@@ -1,4 +1,6 @@
 import { Link, useRouteLoaderData } from 'react-router';
+import { ArrowRight, Droplet, Eye, FlaskConical, Flame, Mail, Search, Sprout, Store, Wheat } from 'lucide-react';
+import { FactGrid, Steps } from '../components/interactive.jsx';
 import { rootFromMatches } from '../components/schema.js';
 import { seo } from '../lib/seo.js';
 
@@ -52,14 +54,19 @@ export default function About() {
         <div className="md:col-span-7">
           <h1 className="t-h1">Our mill</h1>
           <p lang="hi" className="deva-display mt-3 text-[2.5rem] text-neel md:text-[3.5rem]">परोसा का भरोसा</p>
-          <p className="mt-6 max-w-[54ch] text-[1.125rem] leading-relaxed">
-            Everything we sell is made at our own unit in Rajasthan. We grind the spices, mill the atta, press the mustard
-            oil and pack all of it ourselves, on one floor, under one roof. When a pack says Parosa, this is where it came from.
+          <p className="mt-5 max-w-[46ch] text-[1.125rem] font-medium leading-relaxed">
+            Everything we sell is made at our own unit in Rajasthan, on one floor, under one roof.
           </p>
-          <p className="mt-4 max-w-[54ch] text-slate">
-            The name means what it says: <span lang="hi">परोसा</span> is what you serve to the people at your table, and{' '}
-            <span lang="hi">भरोसा</span> is the trust that it is what it says it is.
-          </p>
+          <dl className="mt-6 grid max-w-[34rem] grid-cols-2 gap-2.5">
+            <div className="rounded-[10px] bg-haldi p-4">
+              <dt lang="hi" className="deva-display text-2xl">परोसा</dt>
+              <dd className="mt-1 text-[0.9375rem] font-medium">What you serve to the people at your table.</dd>
+            </div>
+            <div className="rounded-[10px] bg-dhundh p-4">
+              <dt lang="hi" className="deva-display text-2xl">भरोसा</dt>
+              <dd className="mt-1 text-[0.9375rem] font-medium">The trust that it is what it says it is.</dd>
+            </div>
+          </dl>
         </div>
         <ul className="grid grid-cols-2 gap-4 self-end md:col-span-4 md:col-start-9" aria-label="Directors">
           <li>
@@ -74,6 +81,20 @@ export default function About() {
           </li>
         </ul>
       </header>
+
+      <section aria-labelledby="steps-title" className="page mt-14 md:mt-20">
+        <h2 id="steps-title" className="t-h2">What happens at the unit</h2>
+        <Steps
+          className="mt-5"
+          label="What happens at the unit"
+          steps={[
+            { icon: Flame, title: 'We grind the spices', text: 'Haldi, dhania and three red chillies.' },
+            { icon: Wheat, title: 'We mill the atta', text: 'On a stone chakki.' },
+            { icon: Droplet, title: 'We press the oil', text: 'Kachi ghani mustard oil.' },
+            { icon: FlaskConical, title: 'We check and pack it', text: 'In our own lab and on our own floor.' },
+          ]}
+        />
+      </section>
 
       <section aria-labelledby="floor-title" className="mt-16 md:mt-24">
         <h2 id="floor-title" className="sr-only">Inside the unit</h2>
@@ -95,10 +116,15 @@ export default function About() {
           </figure>
           <div className="md:col-span-5 md:pt-8">
             <h2 className="t-h2">One place, start to finish</h2>
-            <p className="mt-4 max-w-[44ch]">
-              Making it ourselves means we choose what goes in and we see what comes out. It also means that when you write
-              to us about a pack, we can find out exactly how it was made.
-            </p>
+            <FactGrid
+              cols={3}
+              className="mt-5 md:!grid-cols-1 lg:!grid-cols-3"
+              items={[
+                { icon: Sprout, title: 'We choose what goes in', tone: 'dhania' },
+                { icon: Eye, title: 'We see what comes out', tone: 'haldi' },
+                { icon: Search, title: 'We can trace any pack', text: 'Write to us and we find out how it was made.', tone: 'aasmani' },
+              ]}
+            />
             <figure className="mt-8">
               <StoryImage
                 name="lab"
@@ -117,11 +143,14 @@ export default function About() {
 
       <section aria-labelledby="made-title" className="page mt-20 md:mt-28">
         <h2 id="made-title" className="t-h2">What comes out of it</h2>
-        <ul className="mt-6 grid gap-2 md:grid-cols-3">
+        <ul className="rail-steps mt-6">
           {SHELVES.map((c) => (
             <li key={c.slug}>
-              <Link to={`/category/${c.slug}`} className={`${c.field} group flex min-h-40 flex-col justify-between p-5 text-neel`}>
-                <span lang="hi" className="deva-display text-3xl">{c.hi}</span>
+              <Link to={`/category/${c.slug}`} className={`${c.field} group flex h-full min-h-36 flex-col justify-between rounded-[10px] p-5 text-neel`}>
+                <span className="flex items-start justify-between gap-2">
+                  <span lang="hi" className="deva-display text-3xl">{c.hi}</span>
+                  <span className="grid h-9 w-9 place-items-center rounded-full bg-chuna/85" aria-hidden><ArrowRight size={18} strokeWidth={2} /></span>
+                </span>
                 <span>
                   <span className="t-h3 block group-hover:underline">{c.name}</span>
                   <span className="mt-1 block font-medium">{c.line}</span>
@@ -145,11 +174,17 @@ export default function About() {
           <p className={`${s.legalName || address ? 'mt-4' : ''} max-w-[52ch] text-slate`}>
             Questions about a product, a bulk order or stocking Parosa in your shop: we read every message.
           </p>
-          <p className="mt-5 flex flex-wrap gap-x-6 gap-y-2">
-            <Link to="/contact" className="link font-semibold">Contact us</Link>
-            <Link to="/distributors" className="link font-semibold">Become a distributor</Link>
-            <Link to="/stores" className="link font-semibold">Find a shop</Link>
-          </p>
+          <div className="mt-5 grid gap-2 sm:grid-cols-3">
+            {[
+              { to: '/contact', icon: Mail, label: 'Contact us' },
+              { to: '/distributors', icon: Store, label: 'Become a distributor' },
+              { to: '/stores', icon: ArrowRight, label: 'Find a shop' },
+            ].map(({ to, icon: Icon, label }) => (
+              <Link key={to} to={to} className="flex min-h-12 items-center justify-between gap-2 rounded-[10px] border border-rule px-4 font-semibold hover:border-neel">
+                {label} <Icon size={18} strokeWidth={1.75} aria-hidden />
+              </Link>
+            ))}
+          </div>
         </div>
       </section>
     </>

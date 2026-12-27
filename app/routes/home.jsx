@@ -1,5 +1,7 @@
 import { useEffect } from 'react';
 import { Link, useLoaderData, useRouteLoaderData } from 'react-router';
+import { ArrowRight, Banknote, Clock, Factory, FlaskConical, PackageCheck, RotateCcw, ShieldCheck, Truck, Wheat, Droplet, Flame } from 'lucide-react';
+import { Chips, FactGrid, Steps } from '../components/interactive.jsx';
 import { ProductTile } from '../components/ProductTile.jsx';
 import { Button, ProductImage } from '../components/ui.jsx';
 import { CATEGORY_COPY, sentence } from '../components/shop-copy.js';
@@ -49,7 +51,7 @@ export default function Home() {
   const { settings } = useRouteLoaderData('root');
   return (
     <>
-      <Hero packs={hero} />
+      <Hero packs={hero} settings={settings} />
       {shelves.map((s, i) => (
         <Shelf key={s.category.slug} category={s.category} products={s.products} first={i === 0} />
       ))}
@@ -59,7 +61,14 @@ export default function Home() {
   );
 }
 
-function Hero({ packs }) {
+function Hero({ packs, settings }) {
+  const ship = settings?.shipping || {};
+  const cod = settings?.cod || {};
+  const trust = [
+    { icon: Factory, label: 'Made at our own unit' },
+    ship.freeShippingThresholdPaise > 0 && { icon: Truck, label: `Free delivery over ${rupees(ship.freeShippingThresholdPaise)}` },
+    cod.enabled && { icon: Banknote, label: 'Cash on delivery' },
+  ];
   useEffect(() => {
     // The arrival plays once per session. Mark it after it has finished so it is never cut short.
     try {
@@ -76,32 +85,38 @@ function Hero({ packs }) {
   return (
     <section aria-labelledby="hero-title" className="page grid gap-8 pb-16 pt-8 md:grid-cols-12 md:gap-6 md:pb-24 md:pt-12">
       <div className="flex flex-col justify-center md:col-span-5 md:pr-4">
-        <p lang="hi" className="deva-display text-[3.4rem] leading-[1.18] sm:text-[4.5rem] lg:text-[6rem]">
+        <p lang="hi" className="deva-display text-[2.75rem] leading-[1.15] sm:text-[4.5rem] lg:text-[6rem]">
           परोसा का
           <br />
           भरोसा
         </p>
-        <h1 id="hero-title" className="mt-5 max-w-[24ch] text-[1.3125rem] font-medium leading-snug md:text-2xl" style={{ fontVariationSettings: "'wdth' 92" }}>
+        <h1 id="hero-title" className="mt-3 max-w-[24ch] text-[1.1875rem] font-medium leading-snug md:mt-5 md:text-2xl" style={{ fontVariationSettings: "'wdth' 92" }}>
           Atta, masale and kachi ghani mustard oil, made at our own unit in Rajasthan.
         </h1>
-        <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3">
+        <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 md:mt-8">
           <Button to="/products" size="lg">Shop staples</Button>
           <Link to="/stores" className="link font-semibold">Find a shop near you</Link>
         </div>
+        <Chips className="mt-6" items={trust} />
       </div>
 
-      <ul className="-mx-4 grid grid-cols-3 gap-1.5 sm:mx-0 sm:gap-2 md:col-span-7" aria-label="Our three staples">
+      <ul className="-mx-4 flex snap-x snap-mandatory gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 md:col-span-7 [&::-webkit-scrollbar]:hidden" aria-label="Our three staples">
         {packs.map((h, i) => (
-          <li key={h.category}>
+          <li key={h.category} className="w-[64vw] shrink-0 snap-start sm:w-auto">
             <Link
               to={`/category/${h.category}`}
-              className={`shelf-field field-${h.color} group relative flex h-[16rem] flex-col overflow-hidden sm:h-[24rem] lg:h-[31rem]`}
+              className={`shelf-field field-${h.color} group relative flex h-[20rem] flex-col overflow-hidden rounded-[10px] sm:h-[24rem] sm:rounded-none lg:h-[31rem]`}
               style={{ '--i': i }}
             >
-              <span className="relative z-10 p-3 text-neel md:p-5">
-                <span lang="hi" className="deva-display block text-[1.35rem] leading-tight md:text-[2.1rem]">{HERO_HI[h.category]}</span>
-                <span className="mt-0.5 block text-[0.9375rem] font-semibold group-hover:underline md:text-base">
-                  {h.category === 'atta' ? 'Atta' : h.category === 'spices' ? 'Spices' : 'Mustard oil'}
+              <span className="relative z-10 flex items-start justify-between gap-2 p-4 text-neel md:p-5">
+                <span>
+                  <span lang="hi" className="deva-display block text-[1.75rem] leading-tight md:text-[2.1rem]">{HERO_HI[h.category]}</span>
+                  <span className="mt-0.5 block text-base font-semibold group-hover:underline">
+                    {h.category === 'atta' ? 'Atta' : h.category === 'spices' ? 'Spices' : 'Mustard oil'}
+                  </span>
+                </span>
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-chuna/85 transition-transform group-hover:translate-x-0.5" aria-hidden>
+                  <ArrowRight size={18} strokeWidth={2} />
                 </span>
               </span>
               <span className="tile-shadow absolute bottom-[7%] left-1/2 h-[4%] w-[58%] -translate-x-1/2 rounded-[50%] bg-neel/25 blur-md" aria-hidden />
@@ -111,7 +126,7 @@ function Hero({ packs }) {
                   alt={`${h.product.name} pack`}
                   priority
                   sizes="(min-width: 1024px) 270px, (min-width: 640px) 30vw, 34vw"
-                  className="h-auto w-[104%] max-w-none object-contain lg:w-[128%]"
+                  className="h-auto w-[86%] max-w-none object-contain sm:w-[104%] lg:w-[128%]"
                 />
               </span>
             </Link>
@@ -157,78 +172,80 @@ function Proof({ settings }) {
   const ship = settings?.shipping || {};
   const cod = settings?.cod || {};
   const returnDays = settings?.orders?.returnWindowDays;
-  const rows = [
-    ['Made at', 'Milled and packed in Rajasthan, at our own unit.'],
-    s.fssaiLicense && ['FSSAI licence', <span className="tnum" key="f">{s.fssaiLicense}</span>],
-    ship.freeShippingThresholdPaise > 0 && [
-      'Delivery',
-      `Free on orders over ${rupees(ship.freeShippingThresholdPaise)}.${ship.flatFeePaise ? ` ${rupees(ship.flatFeePaise)} below that.` : ''}`,
-    ],
-    ship.defaultMinDays && ['Usually arrives', `In ${ship.defaultMinDays}–${ship.defaultMaxDays} days, anywhere we deliver.`],
-    cod.enabled && [
-      'Cash on delivery',
-      `On orders from ${rupees(cod.minOrderPaise)}${cod.maxOrderPaise ? ` to ${rupees(cod.maxOrderPaise)}` : ''}${cod.feePaise ? `, with a ${rupees(cod.feePaise)} fee` : ''}.`,
-    ],
-    ['Changed your mind', 'Cancel from My orders any time before we pack it.'],
-    returnDays > 0 && ['Damaged or wrong item', `Tell us within ${returnDays} day${returnDays === 1 ? '' : 's'} of delivery, with a photo.`],
-  ].filter(Boolean);
+  const items = [
+    { icon: Factory, title: 'Made by us', text: 'Milled and packed at our own unit in Rajasthan.', tone: 'haldi' },
+    ship.freeShippingThresholdPaise > 0 && {
+      icon: Truck,
+      title: `Free delivery over ${rupees(ship.freeShippingThresholdPaise)}`,
+      text: ship.flatFeePaise ? `${rupees(ship.flatFeePaise)} below that.` : 'Anywhere we deliver.',
+      tone: 'aasmani',
+    },
+    ship.defaultMinDays && { icon: Clock, title: `Arrives in ${ship.defaultMinDays}–${ship.defaultMaxDays} days`, text: 'Anywhere we deliver.', tone: 'dhania' },
+    cod.enabled && {
+      icon: Banknote,
+      title: 'Cash on delivery',
+      text: `${rupees(cod.minOrderPaise)}${cod.maxOrderPaise ? `–${rupees(cod.maxOrderPaise)}` : '+'} orders${cod.feePaise ? `, ${rupees(cod.feePaise)} fee` : ''}.`,
+      tone: 'sarson',
+    },
+    { icon: RotateCcw, title: 'Cancel any time', text: 'From My orders, until we pack it.', tone: 'haldi' },
+    returnDays > 0 && { icon: PackageCheck, title: 'Damaged or wrong?', text: `Tell us within ${returnDays} day${returnDays === 1 ? '' : 's'}, with a photo.`, tone: 'mirch' },
+    s.fssaiLicense && { icon: ShieldCheck, title: 'FSSAI licensed', text: <span className="tnum">Lic. {s.fssaiLicense}</span>, tone: 'dhania' },
+  ];
 
   return (
-    <section aria-labelledby="proof-title" className="page mt-20 grid gap-8 md:mt-32 md:grid-cols-12">
-      <div className="md:col-span-4">
-        <h2 id="proof-title" className="t-h2 max-w-[14ch]">The back of the pack</h2>
-        <p className="mt-3 max-w-[38ch] text-slate">
-          What we can promise, in plain words. If it is not true, it is not written here.
-        </p>
-        <p className="mt-4 flex gap-x-5 gap-y-2 flex-wrap">
+    <section aria-labelledby="proof-title" className="page mt-20 md:mt-32">
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+        <div>
+          <h2 id="proof-title" className="t-h2">The back of the pack</h2>
+          <p className="mt-2 max-w-[44ch] text-slate">What we promise, in plain words.</p>
+        </div>
+        <p className="flex flex-wrap gap-x-5 gap-y-2">
           <Link to="/shipping" className="link font-semibold">Shipping</Link>
-          <Link to="/refunds" className="link font-semibold">Cancellations and refunds</Link>
+          <Link to="/refunds" className="link font-semibold">Refunds</Link>
         </p>
       </div>
-      <table className="pack-table md:col-span-7 md:col-start-6">
-        <caption className="sr-only">Parosa facts</caption>
-        <tbody>
-          {rows.map(([k, v]) => (
-            <tr key={k}>
-              <th scope="row">{k}</th>
-              <td>{v}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <FactGrid items={items} cols={4} className="mt-6" />
     </section>
   );
 }
+
+const MILL_STEPS = [
+  { icon: Flame, title: 'Spices ground', text: 'Haldi, dhania and red chillies, at the unit.' },
+  { icon: Wheat, title: 'Atta on a chakki', text: 'Stone-ground, so bran and germ stay in.' },
+  { icon: Droplet, title: 'Oil pressed', text: 'Kachi ghani: mustard seed in, oil out.' },
+  { icon: FlaskConical, title: 'Checked and packed', text: 'In our own lab, then packed by us.' },
+];
 
 function MillTeaser() {
   return (
     <section aria-labelledby="mill-title" className="mt-20 md:mt-32">
       <div className="page grid items-end gap-6 md:grid-cols-12 md:gap-8">
-        <figure className="-mx-4 sm:mx-0 md:col-span-7">
+        <figure className="-mx-4 sm:mx-0 md:col-span-6">
           <picture>
-            <source type="image/avif" srcSet="/media/story/oil-mill-800.avif 800w, /media/story/oil-mill-1200.avif 1200w" sizes="(min-width: 768px) 680px, 100vw" />
+            <source type="image/avif" srcSet="/media/story/oil-mill-800.avif 800w, /media/story/oil-mill-1200.avif 1200w" sizes="(min-width: 768px) 580px, 100vw" />
             <img
               src="/media/story/oil-mill-800.webp"
               srcSet="/media/story/oil-mill-800.webp 800w, /media/story/oil-mill-1200.webp 1200w"
-              sizes="(min-width: 768px) 680px, 100vw"
+              sizes="(min-width: 768px) 580px, 100vw"
               width="1200"
               height="800"
               loading="lazy"
               decoding="async"
               alt="Oil expellers on the mill floor, with a worker standing beside them"
-              className="aspect-[3/2] w-full object-cover"
+              className="aspect-[3/2] w-full object-cover sm:rounded-[10px]"
             />
           </picture>
-          <figcaption className="t-meta mt-2 px-4 text-slate sm:px-0">The oil mill.</figcaption>
         </figure>
-        <div className="md:col-span-5 md:pb-10">
+        <div className="md:col-span-6">
           <h2 id="mill-title" className="t-h2 max-w-[16ch]">We make it ourselves</h2>
-          <p className="mt-3 max-w-[42ch]">
-            Every Parosa pack is made and filled at our own unit in Rajasthan. Vikas and Sunil run it.
-            Here is the mill, the packing line and the lab.
-          </p>
-          <Link to="/about" className="link mt-5 inline-block font-semibold">See the mill</Link>
+          <p className="mt-2 max-w-[42ch] text-slate">One unit in Rajasthan, run by Vikas and Sunil.</p>
+          <Link to="/about" className="mt-4 inline-flex min-h-11 items-center gap-2 font-semibold">
+            <span className="link">See the mill</span> <ArrowRight size={18} strokeWidth={2} aria-hidden />
+          </Link>
         </div>
+      </div>
+      <div className="page mt-6">
+        <Steps steps={MILL_STEPS} label="How Parosa is made" />
       </div>
     </section>
   );

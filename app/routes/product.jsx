@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { track, rupeesValue } from '../lib/pixel.js';
 import { Link, data, useLoaderData, useNavigate, useRouteLoaderData } from 'react-router';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Check, Truck } from 'lucide-react';
+import { Banknote, CalendarClock, Check, Globe2, Leaf, MapPin, Package, Phone, RotateCcw, ShieldCheck, Thermometer, Truck, Wheat } from 'lucide-react';
+import { Chips, FactGrid, Tabs } from '../components/interactive.jsx';
 import { useCart, QtyStepper } from '../components/cart.jsx';
 import { ProductTile } from '../components/ProductTile.jsx';
 import { Breadcrumbs } from '../components/Breadcrumbs.jsx';
@@ -161,6 +162,7 @@ function Pdp({ p, related, reviews, eligibility, faqs, together, user }) {
           {p.nameHi && <p lang="hi" className="mt-1 text-2xl font-semibold text-slate">{p.nameHi}</p>}
           {p.subtitle && p.subtitle !== p.nameHi && <p className="mt-2 text-slate">{p.subtitle}</p>}
           {p.rating && <RatingSummary rating={p.rating} href="#reviews" className="mt-3" />}
+          {p.highlights?.length > 0 && <Chips className="mt-4" items={p.highlights.slice(0, 3).map((h) => ({ icon: Check, label: h }))} />}
 
           {v && (
             <div className="mt-6">
@@ -232,38 +234,21 @@ function Pdp({ p, related, reviews, eligibility, faqs, together, user }) {
         </div>
       </div>
 
-      <section aria-labelledby="about-title" className="page mt-16 grid gap-10 md:mt-24 md:grid-cols-12 md:gap-8">
-        <div className="md:col-span-5">
-          <h2 id="about-title" className="t-h2">About this {p.category?.slug === 'mustard-oil' ? 'oil' : p.category?.slug === 'atta' ? 'atta' : p.category?.slug === 'combos' ? 'box' : 'spice'}</h2>
-          {p.description && <p className="mt-4 max-w-[52ch] text-[1.0625rem]">{p.description}</p>}
-          {p.highlights?.length > 0 && (
-            <ul className="mt-6 space-y-3">
-              {p.highlights.map((h) => (
-                <li key={h} className="flex gap-3">
-                  <Check size={20} strokeWidth={2} className="mt-0.5 shrink-0 text-dhania" aria-hidden />
-                  <span className="font-medium">{h}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-          {p.category?.slug === 'atta' && (
-            <p className="mt-8 max-w-[44ch] text-slate">
-              Why a chakki keeps the bran and germ in, and a roller mill does not: <Link to="/atta" className="link font-semibold text-neel">inside a grain of wheat</Link>.
-            </p>
-          )}
-        </div>
-        <div className="md:col-span-7">
-          <h2 className="t-h2">Back of the pack</h2>
-          <BackOfPack p={p} v={v} settings={settings} />
-        </div>
+      <section aria-labelledby="details-title" className="page mt-14 md:mt-20">
+        <h2 id="details-title" className="t-h2">
+          About this {p.category?.slug === 'mustard-oil' ? 'oil' : p.category?.slug === 'atta' ? 'atta' : p.category?.slug === 'combos' ? 'box' : 'spice'}
+        </h2>
+        <Tabs
+          label={`${p.name} details`}
+          className="mt-4"
+          tabs={[
+            { id: 'overview', label: 'Overview', content: <Overview p={p} /> },
+            { id: 'pack', label: 'Pack details', content: <BackOfPack p={p} v={v} settings={settings} /> },
+            faqs.length > 0 && { id: 'faq', label: `Questions (${faqs.length})`, content: <FaqList faqs={faqs} /> },
+            { id: 'delivery', label: 'Delivery', content: <DeliveryTab settings={settings} /> },
+          ]}
+        />
       </section>
-
-      {faqs.length > 0 && (
-        <section aria-labelledby="faq-title" className="page mt-20 grid gap-6 md:mt-28 md:grid-cols-12 md:gap-8">
-          <h2 id="faq-title" className="t-h2 md:col-span-4">Questions about {p.name.toLowerCase()}</h2>
-          <FaqList faqs={faqs} className="md:col-span-8" />
-        </section>
-      )}
 
       {v?.inStock && together?.products?.length > 0 && <BoughtTogether product={p} variant={v} picks={together.products} fromOrders={together.fromOrders} />}
 
@@ -320,17 +305,17 @@ function AddButton({ state, disabled, onClick, className = '', size = 'lg' }) {
 function DeliveryFacts({ settings }) {
   const ship = settings?.shipping || {};
   const cod = settings?.cod || {};
-  const lines = [
-    ship.freeShippingThresholdPaise > 0 &&
-      `Free delivery on orders over ${rupees(ship.freeShippingThresholdPaise)}${ship.flatFeePaise ? `; ${rupees(ship.flatFeePaise)} below that` : ''}.`,
-    cod.enabled && `Cash on delivery on orders from ${rupees(cod.minOrderPaise)}${cod.maxOrderPaise ? ` to ${rupees(cod.maxOrderPaise)}` : ''}.`,
-  ].filter(Boolean);
-  if (!lines.length) return null;
-  return (
-    <ul className="mt-6 space-y-1 border-t border-rule pt-5 t-meta text-slate">
-      {lines.map((l) => <li key={l}>{l}</li>)}
-    </ul>
-  );
+  const returnDays = settings?.orders?.returnWindowDays;
+  const items = [
+    ship.freeShippingThresholdPaise > 0 && {
+      icon: Truck,
+      label: `Free delivery over ${rupees(ship.freeShippingThresholdPaise)}${ship.flatFeePaise ? ` (else ${rupees(ship.flatFeePaise)})` : ''}`,
+    },
+    cod.enabled && { icon: Banknote, label: `Cash on delivery${cod.maxOrderPaise ? ` up to ${rupees(cod.maxOrderPaise)}` : ''}` },
+    returnDays > 0 && { icon: RotateCcw, label: `Damaged or wrong? ${returnDays}-day help` },
+  ];
+  if (!items.some(Boolean)) return null;
+  return <Chips className="mt-6 border-t border-rule pt-5" items={items} />;
 }
 
 function DeliveryCheck() {
@@ -416,38 +401,97 @@ function DeliveryCheck() {
   );
 }
 
+function Overview({ p }) {
+  const HIGHLIGHT_ICONS = [Wheat, Leaf, ShieldCheck, Check];
+  return (
+    <div className="grid gap-6 md:grid-cols-12 md:gap-8">
+      {p.description && <p className="max-w-[56ch] text-[1.0625rem] md:col-span-6">{p.description}</p>}
+      <div className="md:col-span-6">
+        {p.highlights?.length > 0 && (
+          <FactGrid cols={3} className="md:!grid-cols-2" items={p.highlights.map((h, i) => ({ icon: HIGHLIGHT_ICONS[i % HIGHLIGHT_ICONS.length], title: h, tone: ['haldi', 'dhania', 'aasmani', 'sarson'][i % 4] }))} />
+        )}
+        {p.category?.slug === 'atta' && (
+          <Link to="/atta" className="mt-4 flex items-center justify-between gap-3 rounded-[10px] border border-rule p-4 font-semibold hover:border-neel">
+            <span>Why a chakki keeps the bran and germ in</span>
+            <span aria-hidden>→</span>
+          </Link>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function DeliveryTab({ settings }) {
+  const ship = settings?.shipping || {};
+  const cod = settings?.cod || {};
+  const returnDays = settings?.orders?.returnWindowDays;
+  return (
+    <div className="grid gap-6 md:grid-cols-12 md:gap-8">
+      <FactGrid
+        cols={3}
+        className="md:col-span-7 md:!grid-cols-2"
+        items={[
+          ship.freeShippingThresholdPaise > 0 && {
+            icon: Truck,
+            title: `Free over ${rupees(ship.freeShippingThresholdPaise)}`,
+            text: ship.flatFeePaise ? `${rupees(ship.flatFeePaise)} delivery below that.` : null,
+            tone: 'aasmani',
+          },
+          ship.defaultMinDays && { icon: CalendarClock, title: `${ship.defaultMinDays}–${ship.defaultMaxDays} days`, text: 'Usual time to arrive.', tone: 'dhania' },
+          cod.enabled && {
+            icon: Banknote,
+            title: 'Cash on delivery',
+            text: `On orders ${rupees(cod.minOrderPaise)}${cod.maxOrderPaise ? `–${rupees(cod.maxOrderPaise)}` : ' and up'}${cod.feePaise ? `, ${rupees(cod.feePaise)} fee` : ''}.`,
+            tone: 'sarson',
+          },
+          { icon: RotateCcw, title: 'Cancel any time', text: 'From My orders, until we pack it.', tone: 'haldi' },
+          returnDays > 0 && { icon: Package, title: 'Damaged or wrong?', text: `Tell us within ${returnDays} day${returnDays === 1 ? '' : 's'}, with a photo.`, tone: 'mirch' },
+        ]}
+      />
+      <div className="md:col-span-5">
+        <p className="flex flex-wrap gap-x-5 gap-y-2">
+          <Link to="/shipping" className="link font-semibold">Shipping</Link>
+          <Link to="/refunds" className="link font-semibold">Refunds</Link>
+        </p>
+      </div>
+    </div>
+  );
+}
+
 function BackOfPack({ p, v, settings }) {
   const s = settings?.store || {};
   // State has a default in settings; an address is only shown once the street line is filled in.
   const address = s.addressLine ? [s.addressLine, s.city, s.state, s.pincode].filter(Boolean).join(', ') : '';
   const rows = [
-    p.ingredients && ['Ingredients', p.ingredients],
-    v && ['Net quantity', p.variants.length > 1 ? `${v.label} (also ${p.variants.filter((x) => x.id !== v.id).map((x) => x.label).join(', ')})` : v.label],
-    p.shelfLifeDays && ['Best before', shelfLife(p.shelfLifeDays)],
-    p.storageInstructions && ['Storage', p.storageInstructions],
-    ['Country of origin', p.countryOfOrigin || 'India'],
-    s.legalName && ['Made and packed by', address ? `${s.legalName}, ${address}` : s.legalName],
-    s.fssaiLicense && ['FSSAI licence no.', <span key="f" className="tnum">{s.fssaiLicense}</span>],
-    [
-      'Food type',
-      <span key="veg" className="inline-flex items-center gap-2">
-        <VegMark /> Vegetarian
-      </span>,
-    ],
-    (s.supportPhone || s.supportEmail) && ['Customer care', [s.supportPhone, s.supportEmail].filter(Boolean).join(' · ')],
+    p.ingredients && { icon: Wheat, k: 'Ingredients', val: p.ingredients },
+    v && { icon: Package, k: 'Net quantity', val: p.variants.length > 1 ? `${v.label} (also ${p.variants.filter((x) => x.id !== v.id).map((x) => x.label).join(', ')})` : v.label },
+    p.shelfLifeDays && { icon: CalendarClock, k: 'Best before', val: shelfLife(p.shelfLifeDays) },
+    p.storageInstructions && { icon: Thermometer, k: 'Storage', val: p.storageInstructions, wide: true },
+    { icon: Globe2, k: 'Country of origin', val: p.countryOfOrigin || 'India' },
+    {
+      icon: Leaf,
+      k: 'Food type',
+      val: (
+        <span className="inline-flex items-center gap-2">
+          <VegMark /> Vegetarian
+        </span>
+      ),
+    },
+    s.legalName && { icon: MapPin, k: 'Made and packed by', val: address ? `${s.legalName}, ${address}` : s.legalName, wide: true },
+    s.fssaiLicense && { icon: ShieldCheck, k: 'FSSAI licence no.', val: <span className="tnum">{s.fssaiLicense}</span> },
+    (s.supportPhone || s.supportEmail) && { icon: Phone, k: 'Customer care', val: [s.supportPhone, s.supportEmail].filter(Boolean).join(' · '), wide: true },
   ].filter(Boolean);
   return (
-    <table className="pack-table mt-4">
-      <caption className="sr-only">Pack details for {p.name}</caption>
-      <tbody>
-        {rows.map(([k, val]) => (
-          <tr key={k}>
-            <th scope="row">{k}</th>
-            <td>{val}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <dl className="grid grid-cols-2 gap-2.5 sm:gap-3 md:grid-cols-3">
+      {rows.map(({ icon: Icon, k, val, wide }) => (
+        <div key={k} className={`rounded-[10px] bg-dhundh p-3.5 sm:p-4 ${wide ? 'col-span-2 md:col-span-1' : ''}`}>
+          <dt className="flex items-center gap-2 text-[0.8125rem] font-medium text-slate">
+            <Icon size={16} strokeWidth={1.75} aria-hidden /> {k}
+          </dt>
+          <dd className="mt-1 break-words text-[0.9375rem] font-semibold leading-snug">{val}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 

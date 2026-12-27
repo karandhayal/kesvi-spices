@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { ReadMore } from '../components/interactive.jsx';
 import { Form, Link, data, useLoaderData, useLocation, useNavigate, useNavigation } from 'react-router';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Search, X } from 'lucide-react';
@@ -155,7 +156,7 @@ export default function Shop() {
       {category ? (
         <header className={`field-${category.color || 'haze'} overflow-hidden`}>
           <div className="page grid md:grid-cols-12 md:items-end">
-            <div className="pb-10 pt-6 md:col-span-7 md:pb-16 md:pt-8">
+            <div className="pb-7 pt-5 md:col-span-7 md:pb-16 md:pt-8">
               <Breadcrumbs
                 onField
                 items={[
@@ -164,19 +165,21 @@ export default function Shop() {
                   { name: sentence(category.name), to: base },
                 ]}
               />
-              <h1 className="t-display mt-8 text-neel md:mt-14">
+              <h1 className="t-display mt-5 text-[2.75rem] text-neel md:mt-14 md:text-[clamp(3rem,2rem+5vw,6rem)]">
                 {copy.title || sentence(category.name)}
               </h1>
-              {copy.hi && <p lang="hi" className="deva-display mt-2 text-3xl md:text-4xl">{copy.hi}</p>}
-              <p className="mt-5 max-w-[52ch] text-[1.0625rem] font-medium leading-relaxed">
-                {copy.intro || category.description}
-                {category.slug === 'atta' && (
-                  <>
-                    {' '}
-                    <Link to="/atta" className="link font-semibold">Why the bran and germ matter</Link>.
-                  </>
-                )}
-              </p>
+              {copy.hi && <p lang="hi" className="deva-display mt-1 text-2xl md:mt-2 md:text-4xl">{copy.hi}</p>}
+              <ReadMore className="mt-4 max-w-[52ch] md:mt-5" lines={2}>
+                <p className="text-[1.0625rem] font-medium leading-relaxed">
+                  {copy.intro || category.description}
+                  {category.slug === 'atta' && (
+                    <>
+                      {' '}
+                      <Link to="/atta" className="link font-semibold">Why the bran and germ matter</Link>.
+                    </>
+                  )}
+                </p>
+              </ReadMore>
             </div>
             {products[0] && (
               <div className="relative hidden h-[22rem] md:col-span-5 md:block" aria-hidden>
@@ -210,8 +213,8 @@ export default function Shop() {
               ))}
             </ul>
           </nav>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <Form method="get" action={base} role="search" className="relative w-full sm:w-72" preventScrollReset>
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-row sm:items-center sm:gap-3">
+            <Form method="get" action={base} role="search" className="relative col-span-2 w-full sm:w-72" preventScrollReset>
               <label htmlFor="search" className="sr-only">Search products</label>
               <input
                 ref={searchRef}
@@ -230,15 +233,15 @@ export default function Shop() {
                 <Search size={20} strokeWidth={1.75} />
               </button>
             </Form>
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 items-center gap-2">
               <label htmlFor="price" className="sr-only">Price</label>
-              <select id="price" value={price} onChange={changePrice} className="input flex-1 sm:w-auto sm:min-w-40 sm:flex-none">
+              <select id="price" value={price} onChange={changePrice} className="input min-w-0 flex-1 sm:w-auto sm:min-w-40 sm:flex-none">
                 {PRICES.map(([k, label]) => <option key={k || 'any'} value={k}>{label}</option>)}
               </select>
             </div>
-            <div className="flex items-center gap-2">
-              <label htmlFor="sort" className="t-meta text-slate">Sort</label>
-              <select id="sort" value={sort} onChange={changeSort} className="input flex-1 sm:w-auto sm:min-w-44 sm:flex-none">
+            <div className="flex min-w-0 items-center gap-2">
+              <label htmlFor="sort" className="t-meta sr-only text-slate sm:not-sr-only">Sort</label>
+              <select id="sort" value={sort} onChange={changeSort} className="input min-w-0 flex-1 sm:w-auto sm:min-w-44 sm:flex-none">
                 {SORTS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
               </select>
             </div>

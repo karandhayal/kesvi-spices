@@ -1,5 +1,5 @@
 import { Link, useLoaderData } from 'react-router';
-import { GrainAnatomy } from '../components/GrainAnatomy.jsx';
+import { AttaVsMaida, GrainAnatomy } from '../components/GrainAnatomy.jsx';
 import { ProductTile } from '../components/ProductTile.jsx';
 import { Breadcrumbs } from '../components/Breadcrumbs.jsx';
 import { breadcrumbLd, rootFromMatches } from '../components/schema.js';
@@ -34,14 +34,13 @@ export default function Atta() {
   const { products } = useLoaderData();
   return (
     <>
-      <header className="page pb-12 pt-6 md:pb-20 md:pt-8">
+      <header className="page pb-8 pt-6 md:pb-14 md:pt-8">
         <Breadcrumbs items={CRUMBS} />
-        <div className="mt-10 grid gap-6 md:mt-16 md:grid-cols-12">
-          <h1 className="t-display md:col-span-8">Chakki atta keeps the whole grain</h1>
+        <div className="mt-8 grid gap-4 md:mt-14 md:grid-cols-12">
+          <h1 className="t-display text-[2.75rem] md:col-span-8 md:text-[clamp(3rem,2rem+5vw,6rem)]">Chakki atta keeps the whole grain</h1>
           <div className="md:col-span-7">
-            <p className="text-[1.125rem] leading-relaxed">
-              A grain of wheat has three parts. How it is milled decides how many of them reach your roti. Scroll through
-              the grain to see each one.
+            <p className="text-[1.0625rem] leading-relaxed md:text-[1.125rem]">
+              A grain of wheat has three parts. How it is milled decides how many reach your roti.
             </p>
             <p lang="hi" className="mt-3 text-xl font-semibold text-slate">चक्की का आटा, पूरा गेहूं</p>
           </div>
@@ -49,6 +48,7 @@ export default function Atta() {
       </header>
 
       <GrainAnatomy />
+      <AttaVsMaida />
 
       <section aria-labelledby="atta-title" className="page mt-16 md:mt-24">
         <div className="grid gap-6 md:grid-cols-12">

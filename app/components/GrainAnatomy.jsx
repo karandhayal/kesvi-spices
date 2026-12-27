@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { motion, useScroll, useSpring, useTransform } from 'framer-motion';
+import { useEffect, useState } from 'react';
+import { motion } from 'framer-motion';
 
 // Four steps through a grain of wheat. General botany only, no numbers we cannot stand behind.
 const STEPS = [
@@ -22,12 +22,12 @@ function usePrefersReducedMotion() {
 }
 
 /** The grain, drawn as three separable layers. Positions/opacities can be motion values. */
-function Grain({ bran = {}, endo = {}, germ = {}, labels = false }) {
+function Grain({ bran = {}, endo = {}, germ = {}, labels = false, onPick }) {
   return (
     <svg viewBox="-70 -20 340 360" className="h-full w-full" role="img" aria-labelledby="grain-title">
       <title id="grain-title">Cross-section of a wheat grain showing the bran, endosperm and germ</title>
       {/* Bran: the outer skin, with the brush hairs at the tip and the crease */}
-      <motion.g style={bran}>
+      <motion.g style={bran} {...(onPick ? { onClick: () => onPick('bran'), className: 'cursor-pointer' } : {})}>
         <g stroke="var(--color-neel)" strokeWidth="2" strokeLinecap="round">
           <path d="M92 10 L84 -10" />
           <path d="M100 8 L100 -14" />
@@ -43,7 +43,7 @@ function Grain({ bran = {}, endo = {}, germ = {}, labels = false }) {
         <path d="M100 22 C 64 24, 32 84, 30 164" fill="none" stroke="var(--color-neel)" strokeWidth="1.5" opacity=".35" />
       </motion.g>
       {/* Endosperm: the starchy middle */}
-      <motion.g style={endo}>
+      <motion.g style={endo} {...(onPick ? { onClick: () => onPick('endo'), className: 'cursor-pointer' } : {})}>
         <path
           d="M100 28 C 142 28, 166 92, 166 164 C 166 230, 142 266, 100 266 C 58 266, 34 230, 34 164 C 34 92, 58 28, 100 28 Z"
           fill="var(--color-chuna)"
@@ -56,7 +56,7 @@ function Grain({ bran = {}, endo = {}, germ = {}, labels = false }) {
         </g>
       </motion.g>
       {/* Germ: at the base */}
-      <motion.g style={germ}>
+      <motion.g style={germ} {...(onPick ? { onClick: () => onPick('germ'), className: 'cursor-pointer' } : {})}>
         <path d="M100 258 C 130 258, 144 278, 136 296 C 128 310, 72 310, 64 296 C 56 278, 70 258, 100 258 Z" fill="var(--color-haldi)" stroke="var(--color-neel)" strokeWidth="2.5" />
         <path d="M100 268 C 100 280, 92 290, 86 296" fill="none" stroke="var(--color-neel)" strokeWidth="1.5" opacity=".5" />
       </motion.g>
@@ -75,82 +75,108 @@ function Grain({ bran = {}, endo = {}, germ = {}, labels = false }) {
 }
 
 /**
- * Scroll-linked anatomy (design.md §3.2 #15). Progress through a 200vh section drives the
- * layers directly through motion values: no React state per frame. Reduced motion gets a
- * static labelled diagram with the four notes as a list.
+ * Tap-through anatomy: pick a part (or tap it on the grain) and the other parts fade back.
+ * Every note is in the HTML; only the picked one is shown.
  */
 export function GrainAnatomy() {
+  const [active, setActive] = useState('bran');
   const reduce = usePrefersReducedMotion();
-  return reduce ? <StaticGrain /> : <ScrollGrain />;
-}
+  const t = reduce ? { duration: 0 } : { duration: 0.32, ease: [0.22, 1, 0.36, 1] };
+  const lit = (k) => active === 'all' || active === k;
+  const idx = STEPS.findIndex((x) => x.key === active);
+  // The picked part keeps its colour; the others turn grey and pale so the picked one stands out.
+  const dim = (on) => ({ opacity: on ? 1 : 0.4, filter: on ? 'none' : 'grayscale(1)', transition: 'opacity .3s, filter .3s' });
 
-function StaticGrain() {
   return (
     <section aria-labelledby="grain-h" className="field-aasmani">
-      <div className="page grid gap-8 py-14 md:grid-cols-12 md:py-20">
-        <div className="mx-auto h-[22rem] w-full max-w-sm md:col-span-5 md:h-[30rem]">
-          <Grain labels />
-        </div>
-        <div className="md:col-span-6 md:col-start-7">
+      <div className="page grid gap-5 py-10 md:grid-cols-12 md:items-center md:gap-x-8 md:gap-y-4 md:py-16">
+        <div className="md:col-span-6 md:col-start-7 md:row-start-1 md:self-end">
           <h2 id="grain-h" className="t-h2">Inside a grain of wheat</h2>
-          <ol className="mt-6 space-y-6">
-            {STEPS.map((s) => (
-              <li key={s.key}>
+          <p className="mt-2 font-medium">Tap a part to see what it does.</p>
+        </div>
+        <div role="tablist" aria-label="Parts of the grain" className="flex flex-wrap gap-2 md:col-span-6 md:col-start-7 md:row-start-2">
+          {STEPS.map((s) => {
+            const on = s.key === active;
+            return (
+              <button
+                key={s.key}
+                type="button"
+                role="tab"
+                id={`grain-tab-${s.key}`}
+                aria-selected={on}
+                aria-controls={`grain-panel-${s.key}`}
+                onClick={() => setActive(s.key)}
+                className={`min-h-11 rounded-full px-4 text-[0.9375rem] font-semibold transition-colors ${on ? 'bg-neel text-chuna' : 'bg-chuna/80 text-neel hover:bg-chuna'}`}
+              >
+                {s.key === 'all' ? 'Whole grain' : s.title}
+              </button>
+            );
+          })}
+        </div>
+        <div className="mx-auto h-[15rem] w-full max-w-[16rem] md:col-span-5 md:col-start-1 md:row-span-3 md:row-start-1 md:h-[28rem] md:max-w-none">
+          <Grain
+            onPick={setActive}
+            bran={dim(lit('bran'))}
+            endo={dim(lit('endo'))}
+            germ={dim(lit('germ'))}
+          />
+        </div>
+        <div className="md:col-span-6 md:col-start-7 md:row-start-3 md:self-start">
+          {STEPS.map((s) => (
+            <div key={s.key} id={`grain-panel-${s.key}`} role="tabpanel" aria-labelledby={`grain-tab-${s.key}`} hidden={s.key !== active} className="rounded-[10px] bg-chuna/90 p-5">
+              <motion.div key={active} initial={reduce ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={t}>
                 <h3 className="t-h3">{s.title}</h3>
-                <p className="mt-1 max-w-[46ch] font-medium">{s.body}</p>
-              </li>
+                <p className="mt-1.5 max-w-[46ch] font-medium">{s.body}</p>
+              </motion.div>
+            </div>
+          ))}
+          <div className="mt-4 flex items-center gap-2" aria-hidden>
+            {STEPS.map((s, i) => (
+              <span key={s.key} className={`h-1.5 rounded-full transition-all ${i === idx ? 'w-6 bg-neel' : 'w-1.5 bg-neel/30'}`} />
             ))}
-          </ol>
+          </div>
         </div>
       </div>
     </section>
   );
 }
 
-function ScrollGrain() {
-  const ref = useRef(null);
-  const { scrollYProgress } = useScroll({ target: ref, offset: ['start start', 'end end'] });
-  const p = useSpring(scrollYProgress, { stiffness: 200, damping: 30, restDelta: 0.001 });
-
-  const branOpacity = 1;
-  const branX = useTransform(p, [0.04, 0.2, 0.74, 0.9], [0, -56, -56, 0]);
-  const endoOpacity = 1;
-  const endoScale = useTransform(p, [0.22, 0.3, 0.47, 0.53], [1, 1.06, 1.06, 1]);
-  const germOpacity = 1;
-  const germY = useTransform(p, [0.5, 0.64, 0.74, 0.9], [0, 40, 40, 0]);
-
-  const t = [
-    useTransform(p, [0, 0.2, 0.25], [1, 1, 0]),
-    useTransform(p, [0.22, 0.27, 0.45, 0.5], [0, 1, 1, 0]),
-    useTransform(p, [0.47, 0.52, 0.7, 0.75], [0, 1, 1, 0]),
-    useTransform(p, [0.72, 0.78, 1], [0, 1, 1]),
+/** Which parts of the grain end up in chakki atta and in maida. From the notes above. */
+export function AttaVsMaida() {
+  const rows = [
+    ['Bran (fibre)', true, false],
+    ['Endosperm (starch)', true, true],
+    ['Germ (oil, vitamins, minerals)', true, false],
   ];
-  const ty = [
-    useTransform(p, [0.2, 0.25], [0, -12]),
-    useTransform(p, [0.22, 0.27, 0.45, 0.5], [12, 0, 0, -12]),
-    useTransform(p, [0.47, 0.52, 0.7, 0.75], [12, 0, 0, -12]),
-    useTransform(p, [0.72, 0.78], [12, 0]),
-  ];
-
   return (
-    <section ref={ref} aria-labelledby="grain-h" className="field-aasmani relative h-[200vh]">
-      <div className="sticky top-[var(--header-h)] flex h-[calc(100svh-var(--header-h))] items-center overflow-hidden">
-        <div className="page grid w-full gap-4 md:grid-cols-12 md:items-center md:gap-8">
-          <div className="mx-auto h-[38svh] w-full max-w-xs md:col-span-5 md:h-[64svh] md:max-w-none">
-            <Grain bran={{ opacity: branOpacity, x: branX }} endo={{ opacity: endoOpacity, scale: endoScale, transformOrigin: '100px 160px' }} germ={{ opacity: germOpacity, y: germY }} />
-          </div>
-          <div className="md:col-span-6 md:col-start-7">
-            <h2 id="grain-h" className="t-h2">Inside a grain of wheat</h2>
-            <ol className="relative mt-6 grid">
-              {STEPS.map((s, i) => (
-                <motion.li key={s.key} className="[grid-area:1/1]" style={{ opacity: t[i], y: ty[i] }}>
-                  <h3 className="t-h1 text-[2.25rem] md:text-[3rem]">{s.title}</h3>
-                  <p className="mt-3 max-w-[40ch] text-[1.0625rem] font-medium md:text-lg">{s.body}</p>
-                </motion.li>
-              ))}
-            </ol>
-          </div>
-        </div>
+    <section aria-labelledby="vs-h" className="page mt-14 md:mt-20">
+      <h2 id="vs-h" className="t-h2">Chakki atta or maida?</h2>
+      <p className="mt-2 max-w-[48ch] text-slate">What each one keeps from the grain.</p>
+      <div className="mt-6 overflow-hidden rounded-[10px] border border-rule">
+        <table className="w-full text-left">
+          <caption className="sr-only">Parts of the wheat grain kept in chakki atta and in maida</caption>
+          <thead className="bg-dhundh text-[0.875rem]">
+            <tr>
+              <th scope="col" className="p-3 font-semibold sm:p-4">Part of the grain</th>
+              <th scope="col" className="p-3 text-center font-semibold sm:p-4">Chakki atta</th>
+              <th scope="col" className="p-3 text-center font-semibold sm:p-4">Maida</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(([part, atta, maida]) => (
+              <tr key={part} className="border-t border-rule">
+                <th scope="row" className="p-3 text-[0.9375rem] font-medium sm:p-4">{part}</th>
+                {[atta, maida].map((yes, i) => (
+                  <td key={i} className="p-3 text-center sm:p-4">
+                    <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-1 text-[0.8125rem] font-semibold ${yes ? 'bg-dhania/15 text-dhania' : 'bg-mirch/10 text-mirch'}`}>
+                      {yes ? '✓ Kept' : '✕ Removed'}
+                    </span>
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </section>
   );

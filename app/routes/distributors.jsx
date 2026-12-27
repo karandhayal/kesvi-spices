@@ -1,4 +1,6 @@
 import { Link, useLoaderData } from 'react-router';
+import { ClipboardList, PhoneCall, Truck } from 'lucide-react';
+import { Steps, Tabs } from '../components/interactive.jsx';
 import { LeadForm, INDIAN_STATES } from '../components/LeadForm.jsx';
 import { rootFromMatches } from '../components/schema.js';
 import { CATEGORY_COPY, sentence } from '../components/shop-copy.js';
@@ -42,40 +44,50 @@ export default function Distributors() {
   const { lines } = useLoaderData();
   return (
     <div className="page grid gap-12 pt-8 md:grid-cols-12 md:gap-8 md:pt-14">
-      <div className="md:col-span-5">
+      <div className="min-w-0 md:col-span-5">
         <h1 className="t-h1">Stock Parosa</h1>
-        <p className="mt-4 max-w-[44ch] text-[1.0625rem] leading-relaxed">
-          For kirana stores, wholesalers and distributors. Tell us where you are and what you sell, and we will call you back
-          with prices and terms.
-        </p>
+        <p className="mt-3 max-w-[44ch] text-[1.0625rem] leading-relaxed">For kirana stores, wholesalers and distributors.</p>
+
+        <h2 className="t-h3 mt-8">How it works</h2>
+        <Steps
+          className="mt-3 min-[900px]:!grid-flow-row min-[900px]:!grid-cols-1"
+          label="How stocking Parosa works"
+          steps={[
+            { icon: ClipboardList, title: 'Tell us about your business', text: 'Where you are and what you sell.' },
+            { icon: PhoneCall, title: 'We call you back', text: 'With prices and terms.' },
+            { icon: Truck, title: 'Place your first order', text: 'Atta, spices and oil from one supplier.' },
+          ]}
+        />
 
         <h2 className="t-h3 mt-10">What we supply</h2>
-        <dl className="mt-3 border-t-2 border-neel">
-          {lines.map(({ category, products }) => (
-            <div key={category.slug} className="border-b border-rule py-4">
-              <dt className="flex items-center gap-2 font-semibold">
-                <span aria-hidden className={`field-${category.color || 'haze'} h-3 w-3`} />
-                {CATEGORY_COPY[category.slug]?.title || sentence(category.name)}
-              </dt>
-              <dd className="mt-2">
-                <ul className="space-y-1 text-[0.9375rem]">
-                  {products.map((p) => (
-                    <li key={p.name} className="flex flex-wrap justify-between gap-x-4">
-                      <span>{p.name}</span>
-                      <span className="tnum text-slate">{p.sizes.join(' · ')}</span>
-                    </li>
-                  ))}
-                </ul>
-              </dd>
-            </div>
-          ))}
-        </dl>
+        <Tabs
+          label="Products we supply"
+          className="mt-2"
+          tabs={lines.map(({ category, products }) => ({
+            id: category.slug,
+            label: CATEGORY_COPY[category.slug]?.title || sentence(category.name),
+            content: (
+              <ul className="space-y-2">
+                {products.map((p) => (
+                  <li key={p.name} className="rounded-[10px] bg-dhundh p-3.5">
+                    <p className="font-semibold">{p.name}</p>
+                    <ul className="mt-2 flex flex-wrap gap-1.5" aria-label={`${p.name} sizes`}>
+                      {p.sizes.map((sz) => (
+                        <li key={sz} className="tnum rounded-full bg-chuna px-2.5 py-0.5 text-[0.8125rem] font-medium">{sz}</li>
+                      ))}
+                    </ul>
+                  </li>
+                ))}
+              </ul>
+            ),
+          }))}
+        />
         <p className="mt-5 text-[0.9375rem] text-slate">
           Buying for your own kitchen? <Link to="/products" className="link text-neel">Order online</Link>.
         </p>
       </div>
 
-      <section aria-labelledby="dist-form" className="md:col-span-6 md:col-start-7">
+      <section aria-labelledby="dist-form" className="min-w-0 md:col-span-6 md:col-start-7">
         <h2 id="dist-form" className="t-h2">Tell us about your business</h2>
         <p className="mt-2 text-slate">Fields marked optional can be left empty.</p>
         <LeadForm

@@ -190,6 +190,13 @@
   @media (min-width: 640px) { .rail { grid-auto-columns: 29vw; gap: 16px; padding-inline: 24px; margin-inline: -24px; scroll-padding-inline: 24px; } }
   @media (min-width: 1024px) { .rail { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; overflow: visible; padding: 0; margin: 0; } }
 
+  /* Numbered steps and card rows: swipe on a phone, a row of equal cards from tablets up. */
+  .rail-steps { display: grid; grid-auto-flow: column; grid-auto-columns: 68vw; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: 16px; padding-inline: 16px; margin-inline: -16px; padding-bottom: 4px; scrollbar-width: none; }
+  .rail-steps::-webkit-scrollbar { display: none; }
+  .rail-steps > * { scroll-snap-align: start; }
+  @media (min-width: 640px) { .rail-steps { grid-auto-columns: 40vw; padding-inline: 24px; margin-inline: -24px; scroll-padding-inline: 24px; } }
+  @media (min-width: 900px) { .rail-steps { grid-auto-columns: minmax(0, 1fr); overflow: visible; padding: 0; margin: 0; gap: 16px; } }
+
   .snap-x-gallery { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
   .snap-x-gallery::-webkit-scrollbar { display: none; }
   .snap-x-gallery > * { flex: 0 0 100%; scroll-snap-align: center; }
