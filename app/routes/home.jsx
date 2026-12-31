@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useLoaderData, useRouteLoaderData } from 'react-router';
-import { ArrowRight, Banknote, Clock, Factory, FlaskConical, Gift, PackageCheck, RotateCcw, Scale, ShieldCheck, Tag, Truck, Wheat, Droplet, Flame } from 'lucide-react';
+import { ArrowRight, Banknote, Clock, MessageCircle, Phone, Factory, FlaskConical, Gift, PackageCheck, RotateCcw, Scale, ShieldCheck, Tag, Truck, Wheat, Droplet, Flame } from 'lucide-react';
 import { useCart } from '../components/cart.jsx';
 import { Chips, FactGrid, Steps } from '../components/interactive.jsx';
 import { ProductTile, TileCta } from '../components/ProductTile.jsx';
@@ -75,12 +75,14 @@ export default function Home() {
     <>
       <Hero packs={hero} settings={settings} />
       <Offers settings={settings} stats={spotlight.comboStats} />
+      <Budget />
       <Spotlight spotlight={spotlight} settings={settings} />
       {shelves.map((s, i) => (
         <Shelf key={s.category.slug} category={s.category} products={s.products} first={i === 0 && !spotlight.bestValue.length && !spotlight.combos.length} />
       ))}
       <Proof settings={settings} />
       <MillTeaser />
+      <HelpBand settings={settings} />
     </>
   );
 }
@@ -109,7 +111,7 @@ function Hero({ packs, settings }) {
   }, []);
 
   return (
-    <section aria-labelledby="hero-title" className="page grid gap-8 pb-16 pt-8 md:grid-cols-12 md:gap-6 md:pb-24 md:pt-12">
+    <section aria-labelledby="hero-title" className="page grid gap-8 pb-8 pt-8 md:grid-cols-12 md:gap-6 md:pb-12 md:pt-12">
       <div className="flex flex-col justify-center md:col-span-5 md:pr-4">
         <p lang="hi" className="deva-display text-[2.75rem] leading-[1.15] sm:text-[4.5rem] lg:text-[6rem]">
           परोसा का
@@ -131,18 +133,16 @@ function Hero({ packs, settings }) {
           <li key={h.category} className="w-[64vw] shrink-0 snap-start sm:w-auto">
             <Link
               to={`/category/${h.category}`}
-              className={`shelf-field field-${h.color} group relative flex h-[20rem] flex-col overflow-hidden rounded-[10px] sm:h-[24rem] sm:rounded-none lg:h-[31rem]`}
+              className={`shelf-field field-${h.color} group relative flex h-[20rem] flex-col overflow-hidden sm:h-[24rem] lg:h-[31rem]`}
               style={{ '--i': i }}
             >
-              <span className="relative z-10 flex items-start justify-between gap-2 p-4 text-neel md:p-5">
-                <span>
-                  <span lang="hi" className="deva-display block text-[1.75rem] leading-tight md:text-[2.1rem]">{HERO_HI[h.category]}</span>
-                  <span className="mt-0.5 block text-base font-semibold group-hover:underline">
-                    {h.category === 'atta' ? 'Atta' : h.category === 'spices' ? 'Spices' : 'Mustard oil'}
-                  </span>
-                </span>
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-chuna/85 transition-transform group-hover:translate-x-0.5" aria-hidden>
-                  <ArrowRight size={18} strokeWidth={2} />
+              <JharokhaTop />
+              {/* Centred under the arch, so the curve never cuts the words. */}
+              <span className={`relative z-10 flex flex-col items-center px-4 pt-8 text-center md:pt-10 ${h.color === 'dhania' ? 'text-chuna' : 'text-neel'}`}>
+                <span lang="hi" className="deva-display block text-[1.75rem] leading-tight md:text-[2.1rem]">{HERO_HI[h.category]}</span>
+                <span className="mt-0.5 inline-flex items-center gap-1 text-base font-semibold group-hover:underline">
+                  {h.category === 'atta' ? 'Atta' : h.category === 'spices' ? 'Spices' : 'Mustard oil'}
+                  <ArrowRight size={16} strokeWidth={2.25} aria-hidden className="transition-transform group-hover:translate-x-0.5" />
                 </span>
               </span>
               <span className="tile-shadow absolute bottom-[7%] left-1/2 h-[4%] w-[58%] -translate-x-1/2 rounded-[50%] bg-neel/25 blur-md" aria-hidden />
@@ -159,6 +159,94 @@ function Hero({ packs, settings }) {
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+// Price buckets match the shop page's price filter (/products?price=…).
+const BUDGETS = [
+  { price: 'u100', hi: '₹100 से कम', en: 'Under ₹100' },
+  { price: '100-300', hi: '₹100 से ₹300', en: '₹100 to ₹300' },
+  { price: '300-600', hi: '₹300 से ₹600', en: '₹300 to ₹600' },
+  { price: 'o600', hi: '₹600 से ऊपर', en: 'Over ₹600' },
+];
+
+/**
+ * The cusped top of a jharokha (Rajasthani window), drawn as page-white corners over the colour
+ * field. It scales with the tile's width, so the arch keeps its shape on every screen.
+ */
+function JharokhaTop() {
+  return (
+    <svg viewBox="0 0 200 64" className="pointer-events-none absolute -left-px top-[-1px] z-[5] h-auto w-[calc(100%+2px)]" aria-hidden preserveAspectRatio="xMidYMin meet">
+      <path
+        fillRule="evenodd"
+        fill="var(--color-chuna)"
+        d="M0 0H200V64H0Z M0 64V50C0 36 10 28 24 26C30 14 44 9 58 12C66 4 80 0 92 2C96 1 98 0 100 0C102 0 104 1 108 2C120 0 134 4 142 12C156 9 170 14 176 26C190 28 200 36 200 50V64Z"
+      />
+    </svg>
+  );
+}
+
+/** Shop by budget: four big buttons, the way people actually decide in a kirana shop. */
+function Budget() {
+  return (
+    <section aria-labelledby="budget-h" className="page mt-10 md:mt-14">
+      <h2 id="budget-h" className="t-h2">
+        <span lang="hi" className="deva-display">अपने बजट में</span>
+        <span className="mt-1 block text-lg font-medium text-slate">Shop by budget</span>
+      </h2>
+      <ul className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-4" role="list">
+        {BUDGETS.map((b, i) => (
+          <li key={b.price}>
+            <Link
+              to={`/products?price=${b.price}`}
+              className={`field-${['haldi', 'aasmani', 'dhania', 'sarson'][i]} ${i === 2 ? 'text-chuna' : 'text-neel'} flex min-h-[5.5rem] flex-col justify-center rounded-control px-4 py-3 ring-neel/0 transition-shadow hover:ring-2 hover:ring-neel focus-visible:ring-2`}
+            >
+              <span lang="hi" className="deva text-[1.375rem] font-bold leading-tight">{b.hi}</span>
+              <span className="text-base font-semibold">{b.en}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Call or WhatsApp: many first-time buyers would rather order by talking to someone. */
+function HelpBand({ settings }) {
+  const s = settings?.store || {};
+  const wa = s.whatsappNumber && `https://wa.me/${s.whatsappNumber.replace(/\D/g, '')}?text=${encodeURIComponent('नमस्ते, मुझे परोसा से ऑर्डर करना है।')}`;
+  const tel = s.supportPhone && `tel:${s.supportPhone.replace(/[^\d+]/g, '')}`;
+  return (
+    // Pulled down onto the footer so the red band meets the footer's leheriya with no white gap.
+    <section aria-labelledby="help-h" className="-mb-20 mt-20 md:-mb-24 md:mt-28">
+      <div className="block-print" aria-hidden />
+      <div className="bandhani bg-mirch text-chuna">
+        <div className="page grid gap-6 py-10 md:grid-cols-12 md:items-center md:py-14">
+          <div className="md:col-span-7">
+            <h2 id="help-h" className="t-h2">
+              <span lang="hi" className="deva-display block">ऑर्डर करने में मदद चाहिए?</span>
+              <span className="mt-2 block text-xl font-medium md:text-2xl">Call or WhatsApp us. We'll place the order for you.</span>
+            </h2>
+            <p className="mt-3 max-w-[48ch] text-chuna/90">Ask about any product, pack size or delivery to your town. Pay when it arrives.</p>
+          </div>
+          <div className="flex flex-col gap-3 sm:flex-row md:col-span-5 md:justify-end">
+            {wa && (
+              <a href={wa} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-14 items-center justify-center gap-2 rounded-control bg-dhania px-6 text-lg font-bold text-chuna shadow-[0_3px_0_0_rgba(0,0,0,0.25)] hover:brightness-110">
+                <MessageCircle size={22} strokeWidth={2} aria-hidden /> WhatsApp
+              </a>
+            )}
+            {tel && (
+              <a href={tel} className="inline-flex min-h-14 items-center justify-center gap-2 rounded-control bg-haldi px-6 text-lg font-bold text-neel shadow-[0_3px_0_0_rgba(0,0,0,0.25)] hover:brightness-105">
+                <Phone size={22} strokeWidth={2} aria-hidden /> <span className="tnum">{s.supportPhone}</span>
+              </a>
+            )}
+            {!wa && !tel && (
+              <Link to="/contact" className="inline-flex min-h-14 items-center justify-center rounded-control bg-chuna px-6 text-lg font-bold text-neel">Contact us</Link>
+            )}
+          </div>
+        </div>
+      </div>
     </section>
   );
 }

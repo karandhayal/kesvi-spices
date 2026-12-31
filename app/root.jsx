@@ -8,6 +8,7 @@ import { ToastProvider } from './components/toast.jsx';
 import { WishlistProvider } from './components/wishlist.jsx';
 import { AdConsent } from './components/AdConsent.jsx';
 import { NavProgress } from './components/NavProgress.jsx';
+import { WhatsAppButton } from './components/WhatsAppButton.jsx';
 
 export const links = () => [
   { rel: 'preload', href: '/fonts/anek-latin.woff2', as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' },
@@ -63,6 +64,7 @@ export function Layout({ children }) {
                   {children}
                 </main>
                 {!bare && <Footer settings={data?.settings} />}
+                {!bare && <WhatsAppButton number={data?.settings?.store?.whatsappNumber} />}
                 <AdConsent pixelId={data?.metaPixelId} />
               </WishlistProvider>
             </CartProvider>

@@ -20,6 +20,7 @@ const COMPANY = [
   ['/about', 'Our mill'],
   ['/stores', 'Find a shop'],
   ['/distributors', 'Become a distributor'],
+  ['/distributors#export', 'Export and bulk orders'],
 ];
 
 function LinkList({ links }) {

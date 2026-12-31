@@ -89,12 +89,13 @@
   }
   body {
     @apply bg-chuna text-neel font-sans;
-    font-size: 1rem;
+    /* A size older eyes read without zooming. */
+    font-size: 1.0625rem;
     line-height: 1.55;
     font-variation-settings: 'wdth' 100;
   }
   @media (min-width: 1024px) {
-    body { font-size: 1.0625rem; }
+    body { font-size: 1.125rem; }
   }
   :lang(hi), .deva {
     font-family: var(--font-deva);
@@ -119,7 +120,7 @@
   .t-h1 { font-size: clamp(2.25rem, 1.7rem + 2.4vw, 3.75rem); line-height: 1.05; font-weight: 700; font-variation-settings: 'wdth' 85; letter-spacing: -0.005em; }
   .t-h2 { font-size: clamp(1.5rem, 1.25rem + 1.1vw, 2.25rem); line-height: 1.1; font-weight: 700; font-variation-settings: 'wdth' 90; }
   .t-h3 { font-size: clamp(1.125rem, 1.07rem + 0.25vw, 1.3125rem); line-height: 1.25; font-weight: 600; }
-  .t-meta { font-size: 0.875rem; line-height: 1.4; font-weight: 500; }
+  .t-meta { font-size: 0.9375rem; line-height: 1.4; font-weight: 500; }
   .t-price { font-weight: 700; font-variation-settings: 'wdth' 85; font-variant-numeric: tabular-nums; }
   .tnum { font-variant-numeric: tabular-nums; }
 
@@ -138,6 +139,20 @@
       var(--color-aasmani) 20px 30px,
       var(--color-dhania) 30px 40px
     );
+  }
+
+  /* Bandhani: tie-dye dot clusters (four dots round a centre), drawn faintly over a colour field. */
+  .bandhani {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='30' viewBox='0 0 30 30'%3E%3Cg fill='%23ffffff' fill-opacity='.16'%3E%3Ccircle cx='15' cy='15' r='1.6'/%3E%3Ccircle cx='15' cy='10.5' r='1.3'/%3E%3Ccircle cx='15' cy='19.5' r='1.3'/%3E%3Ccircle cx='10.5' cy='15' r='1.3'/%3E%3Ccircle cx='19.5' cy='15' r='1.3'/%3E%3Ccircle cx='0' cy='0' r='1.3'/%3E%3Ccircle cx='30' cy='0' r='1.3'/%3E%3Ccircle cx='0' cy='30' r='1.3'/%3E%3Ccircle cx='30' cy='30' r='1.3'/%3E%3C/g%3E%3C/svg%3E");
+    background-size: 30px 30px;
+  }
+
+  /* Block-print border: a row of small stamped buti flowers, used as a divider. */
+  .block-print {
+    height: 18px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='18' viewBox='0 0 36 18'%3E%3Cg fill='%23c4231c'%3E%3Cellipse cx='18' cy='5' rx='2.2' ry='3.6'/%3E%3Cellipse cx='18' cy='13' rx='2.2' ry='3.6'/%3E%3Cellipse cx='14' cy='9' rx='3.6' ry='2.2'/%3E%3Cellipse cx='22' cy='9' rx='3.6' ry='2.2'/%3E%3C/g%3E%3Ccircle cx='18' cy='9' r='1.8' fill='%23f2b705'/%3E%3Cg fill='%232f7d4f'%3E%3Ccircle cx='3' cy='9' r='1.4'/%3E%3Ccircle cx='33' cy='9' r='1.4'/%3E%3C/g%3E%3C/svg%3E");
+    background-repeat: repeat-x;
+    background-position: center;
   }
 
   /* Colour fields: products sit on flat pack colour. */

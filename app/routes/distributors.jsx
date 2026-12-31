@@ -1,5 +1,5 @@
-import { Link, useLoaderData } from 'react-router';
-import { ClipboardList, PhoneCall, Truck } from 'lucide-react';
+import { Link, useLoaderData, useRouteLoaderData } from 'react-router';
+import { ClipboardList, Globe, Mail, MessageCircle, PhoneCall, Truck } from 'lucide-react';
 import { Steps, Tabs } from '../components/interactive.jsx';
 import { LeadForm, INDIAN_STATES } from '../components/LeadForm.jsx';
 import { rootFromMatches } from '../components/schema.js';
@@ -85,6 +85,7 @@ export default function Distributors() {
         <p className="mt-5 text-[0.9375rem] text-slate">
           Buying for your own kitchen? <Link to="/products" className="link text-neel">Order online</Link>.
         </p>
+        <ExportCard />
       </div>
 
       <section aria-labelledby="dist-form" className="min-w-0 md:col-span-6 md:col-start-7">
@@ -95,10 +96,39 @@ export default function Distributors() {
           fields={FIELDS}
           submitLabel="Send"
           successTitle="Thank you. We will call you."
-          successBody="Someone from Parosa will be in touch on the number you gave,."
+          successBody="Someone from Parosa will be in touch on the number you gave."
           className="mt-8"
         />
       </section>
     </div>
+  );
+}
+
+/** For importers and wholesale buyers abroad (the Gulf first): who to write to and what to send. */
+function ExportCard() {
+  const s = useRouteLoaderData('root')?.settings?.store || {};
+  const wa = s.whatsappNumber && `https://wa.me/${s.whatsappNumber.replace(/\D/g, '')}?text=${encodeURIComponent('Hello Parosa, I would like an export / bulk quote.')}`;
+  return (
+    <section id="export" aria-labelledby="export-h" className="mt-10 scroll-mt-24 overflow-hidden rounded-control border border-rule">
+      <div className="leheriya" aria-hidden />
+      <div className="p-5 md:p-6">
+        <h2 id="export-h" className="t-h3 flex items-center gap-2"><Globe size={20} strokeWidth={1.75} aria-hidden /> Export and bulk orders</h2>
+        <p className="mt-2 text-slate">
+          Importing or buying wholesale outside India? Send the products, pack sizes, quantity and destination, and we reply with prices and lead time.
+        </p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          {wa && (
+            <a href={wa} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-12 items-center gap-2 rounded-control bg-dhania px-4 font-semibold text-chuna hover:brightness-110">
+              <MessageCircle size={18} strokeWidth={2} aria-hidden /> WhatsApp
+            </a>
+          )}
+          {s.supportEmail && (
+            <a href={`mailto:${s.supportEmail}?subject=${encodeURIComponent('Export / bulk enquiry')}`} className="inline-flex min-h-12 items-center gap-2 rounded-control bg-dhundh px-4 font-semibold text-neel hover:bg-rule">
+              <Mail size={18} strokeWidth={2} aria-hidden /> {s.supportEmail}
+            </a>
+          )}
+        </div>
+      </div>
+    </section>
   );
 }

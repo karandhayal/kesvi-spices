@@ -7,11 +7,11 @@ import { SearchPanel } from './SearchPanel.jsx';
 import { MegaItem } from './MegaMenu.jsx';
 
 const NAV = [
-  { to: '/category/combos', label: 'Combos', slug: 'combos' },
-  { to: '/category/atta', label: 'Atta', slug: 'atta' },
-  { to: '/category/spices', label: 'Spices', slug: 'spices' },
-  { to: '/category/mustard-oil', label: 'Mustard oil', slug: 'mustard-oil' },
-  { to: '/about', label: 'Our mill' },
+  { to: '/category/combos', label: 'Combos', hi: 'कॉम्बो', slug: 'combos' },
+  { to: '/category/atta', label: 'Atta', hi: 'आटा', slug: 'atta' },
+  { to: '/category/spices', label: 'Spices', hi: 'मसाले', slug: 'spices' },
+  { to: '/category/mustard-oil', label: 'Mustard oil', hi: 'सरसों का तेल', slug: 'mustard-oil' },
+  { to: '/about', label: 'Our mill', hi: 'हमारी चक्की' },
 ];
 
 export function Logo({ className = '' }) {
@@ -125,7 +125,12 @@ export function Header({ user }) {
               <ul className="flex-1 overflow-y-auto px-2 py-4 text-lg">
                 <li><NavLink to="/products" className="block rounded-control px-3 py-3 font-semibold hover:bg-dhundh">Shop all</NavLink></li>
                 {NAV.map((n) => (
-                  <li key={n.to}><NavLink to={n.to} className="block rounded-control px-3 py-3 font-medium hover:bg-dhundh">{n.label}</NavLink></li>
+                  <li key={n.to}>
+                    <NavLink to={n.to} className="flex items-baseline justify-between gap-3 rounded-control px-3 py-3 font-medium hover:bg-dhundh">
+                      {n.label}
+                      <span lang="hi" className="deva text-base text-slate">{n.hi}</span>
+                    </NavLink>
+                  </li>
                 ))}
                 <li><NavLink to="/stores" className="block rounded-control px-3 py-3 font-medium hover:bg-dhundh">Find a shop</NavLink></li>
                 <li><NavLink to="/faq" className="block rounded-control px-3 py-3 font-medium hover:bg-dhundh">Questions</NavLink></li>
